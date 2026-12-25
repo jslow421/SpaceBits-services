@@ -31,7 +31,7 @@ func TestSpaceCloudStack(t *testing.T) {
 		})
 		template.HasResourceProperties(jsii.String("AWS::Events::Rule"), map[string]any{
 			"Name":               "dataBuilderEventTwiceDaily",
-			"ScheduleExpression": "cron(0 0/12 * * ? *)",
+			"ScheduleExpression": "cron(0/15 * * * ? *)",
 			"State":              "ENABLED",
 			"Targets": []any{map[string]any{
 				"Arn": map[string]any{"Fn::GetAtt": []string{"GetLaunches1F00855E", "Arn"}},

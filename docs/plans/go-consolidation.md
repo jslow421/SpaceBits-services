@@ -6,7 +6,7 @@ Keep the two CloudFormation stacks. **SpaceCloudStack** owns `spaceclouddatabuck
 
 | Feed | Production key | Refresh in UTC | GET contract at api.spacebits.net |
 |---|---|---|---|
-| Launches | `launches.json` | 00:00 and 12:00 | `/upcomingLaunches` → `launches.result`, `date` |
+| Launches | `launches.json` | Every 15 minutes | `/upcomingLaunches` → `launches.result`, `date` |
 | Near-Earth objects | `near_earth_objects.json` | 05:00 daily | `/neo` requires an API key → `data.near_earth_objects`, `updated_date_time` |
 | People in space | `people_in_space.json` | Every two hours | `/people` → `people`, `update_time` |
 | Explorer | `deep-space.json` | 00:15 daily when configured | `/deep-space` → `schemaVersion`, `source`, `spacecraft` |
