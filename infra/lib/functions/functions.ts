@@ -1,109 +1,108 @@
 import * as cdk from "aws-cdk-lib";
 import * as lambda from "aws-cdk-lib/aws-lambda";
-import { Role } from "aws-cdk-lib/aws-iam";
+import { IBucket } from "aws-cdk-lib/aws-s3";
+import { createLambdaRole } from "../iam/iam";
 
-class CreateRustLambdaFunctionArm64Props {
+interface GoLambdaProps {
 	id: string;
-	stack: cdk.Stack;
-	role: Role;
-	bucketName?: string;
 	functionName: string;
-	fileName: string;
+	asset: string;
+	snapshotKey: string;
+	snapshotAction: "s3:GetObject" | "s3:PutObject";
 	description?: string;
-	environment?: {};
+	parameterName?: string;
+	roleId?: string;
 }
 
-export function getUpcomingLaunchJsonForApi(stack: cdk.Stack, role: Role, bucketName: string): lambda.Function {
-	return new cdk.aws_lambda.Function(stack, "getUpcomingLaunchJsonForApi", {
+export function getUpcomingLaunchJsonForApi(stack: cdk.Stack, bucket: IBucket): lambda.Function {
+	return createGoLambda(stack, bucket, {
+		id: "getUpcomingLaunchJsonForApi",
 		functionName: `${stack.stackName}-get-upcoming-launch-json-for-api`,
-		runtime: cdk.aws_lambda.Runtime.PROVIDED_AL2,
-		memorySize: 128,
-		timeout: cdk.Duration.seconds(30),
-		code: cdk.aws_lambda.Code.fromAsset("../functions/out/readupcominglaunches"),
-		handler: "nil",
-		architecture: cdk.aws_lambda.Architecture.ARM_64,
-		role: role,
-		logRetention: cdk.aws_logs.RetentionDays.ONE_DAY,
-		environment: {
-			BUCKET_NAME: bucketName,
-			FILE_NAME: "launches.json",
-		},
+		asset: "readupcominglaunches",
+		snapshotKey: "launches.json",
+		snapshotAction: "s3:GetObject",
 	});
 }
 
-export function readFunction(stack: cdk.Stack, role: Role) {
-	return new cdk.aws_lambda.Function(stack, "ReadPeopleInSpaceRustFunction", {
+export function readFunction(stack: cdk.Stack, bucket: IBucket): lambda.Function {
+	return createGoLambda(stack, bucket, {
+		id: "ReadPeopleInSpaceRustFunction",
 		functionName: "read-people-in-space-rust",
-		runtime: cdk.aws_lambda.Runtime.PROVIDED_AL2,
-		memorySize: 128,
-		timeout: cdk.Duration.seconds(30),
-		code: cdk.aws_lambda.Code.fromAsset("../functions/out/readpeople"),
-		handler: "nil",
-		architecture: cdk.aws_lambda.Architecture.ARM_64,
-		role: role,
-		logRetention: cdk.aws_logs.RetentionDays.ONE_DAY,
+		asset: "readpeople",
+		snapshotKey: "people_in_space.json",
+		snapshotAction: "s3:GetObject",
 	});
 }
 
-export function getAndStorePeopleInSpaceFunction(stack: cdk.Stack, role: Role, bucketName: string) {
-	return createRustLambdaFunctionArm64({
+export function getAndStorePeopleInSpaceFunction(stack: cdk.Stack, bucket: IBucket): lambda.Function {
+	return createGoLambda(stack, bucket, {
 		id: "GetAndStorePeopleInSpaceFunction",
-		stack: stack,
-		role: role,
-		bucketName: bucketName,
 		functionName: "get-and-store-people-in-space",
-		fileName: "getpeopleinspacedata",
+		asset: "getpeopleinspacedata",
+		snapshotKey: "people_in_space.json",
+		snapshotAction: "s3:PutObject",
 		description: "This function gets the people in space data and stores it in the bucket.",
-		environment: {
-			BUCKET_NAME: bucketName,
-			FILE_NAME: "people_in_space.json",
-		},
 	});
 }
 
-// Retrieve Near Earth Objects from stored JSON
-export function retrieveNearEarthObjectsFunction(stack: cdk.Stack, role: Role, bucketName: string) {
-	return createRustLambdaFunctionArm64({
+export function retrieveNearEarthObjectsFunction(stack: cdk.Stack, bucket: IBucket): lambda.Function {
+	return createGoLambda(stack, bucket, {
 		id: "RetrieveNearEarthObjectsFunction",
-		stack: stack,
-		role: role,
-		bucketName: bucketName,
 		functionName: `${stack.stackName}-RetrieveStoredNEOJsonForApi`,
-		fileName: "retrievenearearthobjects",
-		environment: {
-			BUCKET_NAME: bucketName,
-		},
+		asset: "retrievenearearthobjects",
+		snapshotKey: "near_earth_objects.json",
+		snapshotAction: "s3:GetObject",
 	});
 }
 
-export function nearEarthObjectsRetrievalFunction(stack: cdk.Stack, role: Role, bucketName: string) {
-	return createRustLambdaFunctionArm64({
+export function nearEarthObjectsRetrievalFunction(stack: cdk.Stack, bucket: IBucket): lambda.Function {
+	return createGoLambda(stack, bucket, {
 		id: "NearEarthObjectsRustFunction",
-		stack: stack,
-		role: role,
-		bucketName: bucketName,
 		functionName: `${stack.stackName}-retrieve-near-earth-objects-rust`,
-		fileName: "readnearearthobjects",
-		environment: {
-			BUCKET_NAME: bucketName,
-			FILE_NAME: "near_earth_objects.json",
-			KEY_LOCATION: "/space_cloud/keys/nasa_api_key",
-		},
+		asset: "readnearearthobjects",
+		snapshotKey: "near_earth_objects.json",
+		snapshotAction: "s3:PutObject",
+		parameterName: "/space_cloud/keys/nasa_api_key",
+		// Keep the existing role and default policy logical IDs for an in-place update.
+		roleId: "SpaceBitsLambdaRole",
 	});
 }
 
-function createRustLambdaFunctionArm64(props: CreateRustLambdaFunctionArm64Props) {
-	return new cdk.aws_lambda.Function(props.stack, props.id, {
+function createGoLambda(stack: cdk.Stack, bucket: IBucket, props: GoLambdaProps): lambda.Function {
+	const role = createLambdaRole(stack, props.roleId ?? `${props.id}Role`, props.functionName);
+	role.addToPolicy(new cdk.aws_iam.PolicyStatement({
+		actions: [props.snapshotAction],
+		resources: [bucket.arnForObjects(props.snapshotKey)],
+	}));
+
+	const environment: Record<string, string> = {
+		BUCKET_NAME: bucket.bucketName,
+		FILE_NAME: props.snapshotKey,
+	};
+	if (props.parameterName) {
+		environment.KEY_LOCATION = props.parameterName;
+		role.addToPolicy(new cdk.aws_iam.PolicyStatement({
+			actions: ["ssm:GetParameter"],
+			resources: [stack.formatArn({
+				service: "ssm",
+				resource: "parameter",
+				resourceName: props.parameterName.slice(1),
+				arnFormat: cdk.ArnFormat.SLASH_RESOURCE_NAME,
+			})],
+		}));
+	}
+
+	return new lambda.Function(stack, props.id, {
 		functionName: props.functionName,
-		runtime: cdk.aws_lambda.Runtime.PROVIDED_AL2,
+		runtime: lambda.Runtime.PROVIDED_AL2023,
 		memorySize: 128,
 		timeout: cdk.Duration.seconds(30),
-		code: cdk.aws_lambda.Code.fromAsset("../functions/out/" + props.fileName),
-		handler: "nil",
-		architecture: cdk.aws_lambda.Architecture.ARM_64,
-		role: props.role,
+		code: lambda.Code.fromAsset(`../functions/out/${props.asset}`),
+		handler: "bootstrap",
+		architecture: lambda.Architecture.ARM_64,
+		role,
 		logRetention: cdk.aws_logs.RetentionDays.ONE_DAY,
-		environment: props.environment,
+		environment,
 		description: props.description,
 	});
 }

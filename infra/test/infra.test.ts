@@ -8,19 +8,95 @@ const collector = template.getResourceId("AWS::Lambda::Function", {
 	Properties: { Environment: { Variables: { HORIZONS_CONTACT: { Ref: "HorizonsContact" } } } },
 });
 
-test("preserves existing Lambda logical IDs and physical names", () => {
-	const existingFunctions = {
-		GetAndStorePeopleInSpaceFunction761F90CE: "get-and-store-people-in-space",
-		NearEarthObjectsRustFunctionCBD975C1: "SpaceRustStack-retrieve-near-earth-objects-rust",
-		RetrieveNearEarthObjectsFunctionF7FC2C9A: "SpaceRustStack-RetrieveStoredNEOJsonForApi",
-		ReadPeopleInSpaceRustFunctionC6B1A04B: "read-people-in-space-rust",
-		getUpcomingLaunchJsonForApi0BDBB953: "SpaceRustStack-get-upcoming-launch-json-for-api",
+const peopleWriter = "GetAndStorePeopleInSpaceFunction761F90CE";
+const neoWriter = "NearEarthObjectsRustFunctionCBD975C1";
+const sharedRole = "SpaceBitsLambdaRoleE7812A62";
+const sharedPolicy = "SpaceBitsLambdaRoleDefaultPolicyBF84134A";
+const bucketName = "spaceclouddatabucket";
+const neoKeyLocation = "/space_cloud/keys/nasa_api_key";
+
+const migratedFunctions = [
+	[peopleWriter, "get-and-store-people-in-space", "people_in_space.json", "s3:PutObject"],
+	[neoWriter, "SpaceRustStack-retrieve-near-earth-objects-rust", "near_earth_objects.json", "s3:PutObject"],
+	["RetrieveNearEarthObjectsFunctionF7FC2C9A", "SpaceRustStack-RetrieveStoredNEOJsonForApi", "near_earth_objects.json", "s3:GetObject"],
+	["ReadPeopleInSpaceRustFunctionC6B1A04B", "read-people-in-space-rust", "people_in_space.json", "s3:GetObject"],
+	["getUpcomingLaunchJsonForApi0BDBB953", "SpaceRustStack-get-upcoming-launch-json-for-api", "launches.json", "s3:GetObject"],
+] as const;
+
+function regionalArn(service: string, resource: string) {
+	return {
+		"Fn::Join": ["", [
+			"arn:", { Ref: "AWS::Partition" }, `:${service}:`, { Ref: "AWS::Region" }, ":",
+			{ Ref: "AWS::AccountId" }, `:${resource}`,
+		]],
 	};
-	for (const [logicalId, functionName] of Object.entries(existingFunctions)) {
-		expect(template.getResourceId("AWS::Lambda::Function", {
-			Properties: { FunctionName: functionName },
-		})).toBe(logicalId);
+}
+
+test.each(migratedFunctions)("migrates %s in place with scoped permissions", (id, name, key, action) => {
+	const resources = template.toJSON().Resources;
+	const fn = resources[id];
+	const isNeoWriter = id === neoWriter;
+	expect(fn.Type).toBe("AWS::Lambda::Function");
+	expect(fn.Properties).toMatchObject({
+		FunctionName: name,
+		Architectures: ["arm64"],
+		Runtime: "provided.al2023",
+		Handler: "bootstrap",
+		MemorySize: 128,
+		Timeout: 30,
+	});
+	expect(fn.Properties.Environment.Variables).toEqual({
+		BUCKET_NAME: bucketName,
+		FILE_NAME: key,
+		...(isNeoWriter ? { KEY_LOCATION: neoKeyLocation } : {}),
+	});
+
+	const [roleId, attribute] = fn.Properties.Role["Fn::GetAtt"];
+	expect(attribute).toBe("Arn");
+	expect(resources[roleId]).toMatchObject({
+		Type: "AWS::IAM::Role",
+		Properties: {
+			AssumeRolePolicyDocument: {
+				Statement: [{ Action: "sts:AssumeRole", Effect: "Allow", Principal: { Service: "lambda.amazonaws.com" } }],
+			},
+		},
+	});
+	expect(resources[roleId].Properties.ManagedPolicyArns).toBeUndefined();
+	expect(resources[roleId].Properties.Policies).toBeUndefined();
+
+	const policies = template.findResources("AWS::IAM::Policy", {
+		Properties: { Roles: [{ Ref: roleId }] },
+	});
+	const policyIds = Object.keys(policies);
+	expect(policyIds).toHaveLength(1);
+	expect(fn.DependsOn).toEqual(expect.arrayContaining([roleId, policyIds[0]]));
+	if (isNeoWriter) {
+		expect(roleId).toBe(sharedRole);
+		expect(policyIds[0]).toBe(sharedPolicy);
+	} else {
+		expect(fn.DependsOn).not.toContain(sharedRole);
+		expect(fn.DependsOn).not.toContain(sharedPolicy);
 	}
+	const statements = policies[policyIds[0]].Properties.PolicyDocument.Statement;
+	const logGroup = `log-group:/aws/lambda/${name}`;
+	const expected = [
+		{ Action: "logs:CreateLogGroup", Resource: regionalArn("logs", logGroup) },
+		{ Action: ["logs:CreateLogStream", "logs:PutLogEvents"], Resource: regionalArn("logs", `${logGroup}:log-stream:*`) },
+		{ Action: action, Resource: { "Fn::Join": ["", ["arn:", { Ref: "AWS::Partition" }, `:s3:::${bucketName}/${key}`]] } },
+	];
+	if (isNeoWriter) {
+		expected.push({ Action: "ssm:GetParameter", Resource: regionalArn("ssm", `parameter${neoKeyLocation}`) });
+	}
+	expect(statements).toHaveLength(expected.length);
+	expect(statements).toEqual(expect.arrayContaining(expected.map(statement => ({ ...statement, Effect: "Allow" }))));
+});
+
+test("narrows the existing NEO writer role after the other functions migrate", () => {
+	const resources = template.toJSON().Resources;
+	const movingFunctions = migratedFunctions.map(([id]) => id).filter(id => id !== neoWriter);
+	expect(resources[sharedRole].DependsOn).toHaveLength(movingFunctions.length);
+	expect(resources[sharedRole].DependsOn).toEqual(expect.arrayContaining(movingFunctions));
+	expect(resources[sharedPolicy].Properties.Roles).toEqual([{ Ref: sharedRole }]);
 });
 
 test("preserves the existing custom domain, stage, routes and authentication", () => {
@@ -40,8 +116,13 @@ test("preserves the existing custom domain, stage, routes and authentication", (
 			ApiKeyRequired: keyRequired,
 		});
 	}
-	template.hasResourceProperties("AWS::Events::Rule", { ScheduleExpression: "rate(2 hours)" });
-	template.hasResourceProperties("AWS::Events::Rule", { ScheduleExpression: "cron(0 5 * * ? *)" });
+	for (const [schedule, target] of [["rate(2 hours)", peopleWriter], ["cron(0 5 * * ? *)", neoWriter]]) {
+		template.hasResourceProperties("AWS::Events::Rule", {
+			ScheduleExpression: schedule,
+			State: "ENABLED",
+			Targets: [{ Arn: { "Fn::GetAtt": [target, "Arn"] }, Id: "Target0" }],
+		});
+	}
 });
 
 test("publishes deep space as a public read-only route with CORS", () => {

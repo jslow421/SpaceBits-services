@@ -1,0 +1,119 @@
+{
+  "launches": {
+    "valid_auth": false,
+    "count": 2,
+    "limit": 5,
+    "total": 2,
+    "last_page": 1,
+    "result": [
+      {
+        "id": 6369,
+        "cospar_id": null,
+        "sort_date": "1798279200",
+        "name": "Test Mission",
+        "provider": {
+          "id": 157,
+          "name": "Test Provider",
+          "slug": "test-provider"
+        },
+        "vehicle": {
+          "id": 160,
+          "name": "Test Vehicle",
+          "company_id": 118,
+          "slug": "test-vehicle",
+          "pad": {
+            "id": 9,
+            "name": "Test Pad",
+            "location": {
+              "id": 40,
+              "name": "Test Location",
+              "state": "",
+              "state_name": "Test State",
+              "country": "Test Country",
+              "slug": "test-location"
+            }
+          }
+        },
+        "pad": {
+          "id": 9,
+          "name": "Test Pad",
+          "location": {
+            "id": 40,
+            "name": "Test Location",
+            "state": "",
+            "state_name": "",
+            "country": "Test Country",
+            "slug": "test-location"
+          }
+        },
+        "missions": [
+          {
+            "id": 10127,
+            "name": "Test Mission",
+            "description": null
+          }
+        ],
+        "mission_description": "",
+        "launch_description": "Test launch description",
+        "win_open": "2026-12-26T10:00Z",
+        "t0": null,
+        "win_close": null,
+        "date_str": "Dec 26",
+        "tags": [
+          {
+            "id": 53,
+            "text": "Test Tag"
+          }
+        ],
+        "slug": "test-mission",
+        "weather_summary": "Clear",
+        "weather_temp": 19,
+        "weather_condition": "Clear",
+        "weather_wind_mph": 5,
+        "weather_icon": "wi-night-clear",
+        "weather_updated": "2026-12-24T10:00:58+00:00",
+        "quick_text": null,
+        "suborbital": false,
+        "modified": "2026-12-18T00:22:20+00:00"
+      },
+      {
+        "id": 6370,
+        "cospar_id": "2026-TEST",
+        "sort_date": "1798365600",
+        "name": "Second Mission",
+        "provider": {
+          "id": 157,
+          "name": "Test Provider",
+          "slug": "test-provider"
+        },
+        "vehicle": {
+          "id": 160,
+          "name": "Test Vehicle",
+          "company_id": 118,
+          "slug": "test-vehicle",
+          "pad": null
+        },
+        "pad": null,
+        "missions": [],
+        "mission_description": "Test mission description",
+        "launch_description": "Test launch description",
+        "win_open": null,
+        "t0": "2026-12-27T10:00Z",
+        "win_close": null,
+        "date_str": "Dec 27",
+        "tags": [],
+        "slug": "second-mission",
+        "weather_summary": null,
+        "weather_temp": 0,
+        "weather_condition": null,
+        "weather_wind_mph": null,
+        "weather_icon": null,
+        "weather_updated": null,
+        "quick_text": "Second mission quick text",
+        "suborbital": false,
+        "modified": "2026-12-18T00:22:20+00:00"
+      }
+    ]
+  },
+  "date": "Coming soon"
+}

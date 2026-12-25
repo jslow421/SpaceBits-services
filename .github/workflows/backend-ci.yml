@@ -14,8 +14,6 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
-      CARGO_BUILD_JOBS: "2"
-      CARGO_TERM_COLOR: always
       CDK_DISABLE_VERSION_CHECK: "1"
       CDK_DISABLE_TELEMETRY: "true"
     steps:
@@ -40,37 +38,6 @@ jobs:
           go vet -mod=readonly ./...
       - name: Build Go Lambda packages
         run: make -C functions go
-
-      - name: Install pinned legacy Rust build tools
-        run: |
-          rustup toolchain install 1.98.1 --profile minimal --target aarch64-unknown-linux-gnu
-          echo 'RUSTUP_TOOLCHAIN=1.98.1' >> "$GITHUB_ENV"
-
-          tools=$(mktemp -d "$RUNNER_TEMP/rust-build.XXXXXX")
-          curl --fail --silent --show-error --location --retry 3 \
-            https://github.com/cargo-lambda/cargo-lambda/releases/download/v1.9.2/cargo-lambda-v1.9.2.x86_64-unknown-linux-musl.tar.gz \
-            --output "$tools/cargo-lambda.tar.gz"
-          curl --fail --silent --show-error --location --retry 3 \
-            https://ziglang.org/download/0.17.1/zig-x86_64-linux-0.17.1.tar.xz \
-            --output "$tools/zig.tar.xz"
-          (
-            cd "$tools"
-            sha256sum --check <<'CHECKSUMS'
-          b5c258c424ebaef39541c3641f33c51137ee6c426016f365628fedb2c737271d  cargo-lambda.tar.gz
-          3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a  zig.tar.xz
-          CHECKSUMS
-          )
-          tar -xzf "$tools/cargo-lambda.tar.gz" -C "$tools"
-          tar -xJf "$tools/zig.tar.xz" -C "$tools"
-          cargo_lambda=$(find "$tools" -type f -name cargo-lambda -print -quit)
-          zig=$(find "$tools" -type f -name zig -print -quit)
-          test -x "$cargo_lambda"
-          test -x "$zig"
-          printf '%s\n' "$(dirname "$cargo_lambda")" "$(dirname "$zig")" >> "$GITHUB_PATH"
-      - name: Build existing Amazon Linux 2 Lambda packages
-        env:
-          CARGO_TARGET_DIR: ${{ runner.temp }}/backend-cargo-target
-        run: bash scripts/build-rust-lambdas.sh
 
       - name: Check SpaceBits service infrastructure
         working-directory: infra
