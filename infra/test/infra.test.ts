@@ -104,6 +104,8 @@ test("preserves the existing custom domain, stage, routes and authentication", (
 	template.hasResourceProperties("AWS::ApiGateway::Stage", {
 		StageName: "prod",
 		MethodSettings: Match.arrayWith([Match.objectLike({
+			HttpMethod: "*",
+			ResourcePath: "/*",
 			ThrottlingBurstLimit: 100,
 			ThrottlingRateLimit: 1000,
 		})]),
@@ -213,5 +215,113 @@ test("scopes the collector and reader to their own S3 snapshot", () => {
 	expect(s3Statements).toEqual({
 		collector: [{ Action: ["s3:GetObject", "s3:PutObject"], Effect: "Allow", Resource: snapshotArn }],
 		reader: [{ Action: "s3:GetObject", Effect: "Allow", Resource: snapshotArn }],
+	});
+});
+
+describe.each([
+	{ path: "iss", schedule: "rate(1 hour)", period: 3600 },
+	{ path: "space-weather", schedule: "rate(5 minutes)", period: 300 },
+])("/$path", ({ path, schedule, period }) => {
+	const snapshotKey = `${path}.json`;
+	const functionProperties = {
+		Architectures: ["arm64"],
+		Handler: "bootstrap",
+		Runtime: "provided.al2023",
+		Environment: { Variables: Match.exact({ BUCKET_NAME: bucketName, FILE_NAME: snapshotKey }) },
+	};
+	const collectorId = template.getResourceId("AWS::Lambda::Function", {
+		Properties: { ...functionProperties, ReservedConcurrentExecutions: 1, Timeout: 60 },
+	});
+	const readerId = template.getResourceId("AWS::Lambda::Function", {
+		Properties: { ...functionProperties, ReservedConcurrentExecutions: Match.absent(), Timeout: 10 },
+	});
+
+	test("exposes a public GET to the snapshot reader and inherits CORS", () => {
+		const resource = template.getResourceId("AWS::ApiGateway::Resource", { Properties: { PathPart: path } });
+		const methods = template.findResources("AWS::ApiGateway::Method", {
+			Properties: { ResourceId: { Ref: resource } },
+		});
+		expect(Object.values(methods).map(({ Properties }) => Properties.HttpMethod).sort()).toEqual(["GET", "OPTIONS"]);
+		template.hasResourceProperties("AWS::ApiGateway::Method", {
+			ResourceId: { Ref: resource },
+			HttpMethod: "GET",
+			AuthorizationType: "NONE",
+			ApiKeyRequired: false,
+			Integration: {
+				Type: "AWS_PROXY",
+				Uri: { "Fn::Join": ["", Match.arrayWith([{ "Fn::GetAtt": [readerId, "Arn"] }])] },
+			},
+		});
+		template.hasResourceProperties("AWS::ApiGateway::Method", {
+			ResourceId: { Ref: resource },
+			HttpMethod: "OPTIONS",
+			Integration: {
+				IntegrationResponses: Match.arrayWith([Match.objectLike({
+					ResponseParameters: { "method.response.header.Access-Control-Allow-Origin": "'*'" },
+				})]),
+			},
+		});
+	});
+
+	test("runs the collector with bounded retries and monitors errors and missed invocations", () => {
+		template.hasResourceProperties("AWS::Events::Rule", {
+			ScheduleExpression: schedule,
+			State: "ENABLED",
+			Targets: [{
+				Arn: { "Fn::GetAtt": [collectorId, "Arn"] },
+				Id: "Target0",
+				RetryPolicy: { MaximumEventAgeInSeconds: 60, MaximumRetryAttempts: 2 },
+			}],
+		});
+		template.hasResourceProperties("AWS::Lambda::EventInvokeConfig", {
+			FunctionName: { Ref: collectorId },
+			MaximumEventAgeInSeconds: 60,
+			MaximumRetryAttempts: 0,
+		});
+		const metric = {
+			Namespace: "AWS/Lambda",
+			Dimensions: [{ Name: "FunctionName", Value: { Ref: collectorId } }],
+			Period: period,
+			Statistic: "Sum",
+			Threshold: 1,
+		};
+		template.hasResourceProperties("AWS::CloudWatch::Alarm", {
+			...metric,
+			MetricName: "Errors",
+			ComparisonOperator: "GreaterThanOrEqualToThreshold",
+			EvaluationPeriods: 1,
+			TreatMissingData: "notBreaching",
+		});
+		template.hasResourceProperties("AWS::CloudWatch::Alarm", {
+			...metric,
+			MetricName: "Invocations",
+			ComparisonOperator: "LessThanThreshold",
+			EvaluationPeriods: 2,
+			TreatMissingData: "breaching",
+		});
+	});
+
+	test("limits both roles to the feed's snapshot and only the collector can write", () => {
+		const resources = template.toJSON().Resources;
+		const snapshotArn = {
+			"Fn::Join": ["", ["arn:", { Ref: "AWS::Partition" }, `:s3:::${bucketName}/${snapshotKey}`]],
+		};
+		for (const [functionId, expectedAction] of [
+			[collectorId, ["s3:GetObject", "s3:PutObject"]],
+			[readerId, "s3:GetObject"],
+		] as const) {
+			const [roleId] = resources[functionId].Properties.Role["Fn::GetAtt"];
+			expect(resources[roleId].Properties).toMatchObject({
+				AssumeRolePolicyDocument: {
+					Statement: [{ Action: "sts:AssumeRole", Effect: "Allow", Principal: { Service: "lambda.amazonaws.com" } }],
+				},
+			});
+			expect(resources[roleId].Properties.ManagedPolicyArns).toBeUndefined();
+			expect(resources[roleId].Properties.Policies).toBeUndefined();
+			const policies = template.findResources("AWS::IAM::Policy", { Properties: { Roles: [{ Ref: roleId }] } });
+			const statements = Object.values(policies).flatMap(({ Properties }) => Properties.PolicyDocument.Statement);
+			const s3Statements = statements.filter(({ Action }) => [Action].flat().some(action => action.startsWith("s3:")));
+			expect(s3Statements).toEqual([{ Action: expectedAction, Effect: "Allow", Resource: snapshotArn }]);
+		}
 	});
 });

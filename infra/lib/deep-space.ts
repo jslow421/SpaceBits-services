@@ -3,17 +3,15 @@ import {
 	CfnParameter,
 	Duration,
 	Fn,
-	RemovalPolicy,
 	Stack,
 	aws_apigateway as apigateway,
 	aws_cloudwatch as cloudwatch,
 	aws_events as events,
 	aws_events_targets as targets,
 	aws_iam as iam,
-	aws_lambda as lambda,
-	aws_logs as logs,
 	aws_s3 as s3,
 } from "aws-cdk-lib";
+import { makeGoFunction } from "./functions/go-function";
 
 const snapshotKey = "deep-space.json";
 
@@ -30,7 +28,7 @@ export function addDeepSpaceFeed(stack: Stack, bucket: s3.IBucket, api: apigatew
 	});
 	const environment = { BUCKET_NAME: bucket.bucketName, FILE_NAME: snapshotKey };
 
-	const collector = makeFunction(stack, "DeepSpaceCollector", "collectdeepspace", {
+	const collector = makeGoFunction(stack, "DeepSpaceCollector", "collectdeepspace", {
 		description: "Refresh Voyager and New Horizons estimates from JPL Horizons",
 		timeout: Duration.seconds(60),
 		reservedConcurrentExecutions: 1,
@@ -43,7 +41,7 @@ export function addDeepSpaceFeed(stack: Stack, bucket: s3.IBucket, api: apigatew
 		resources: [bucket.arnForObjects(snapshotKey)],
 	}));
 
-	const reader = makeFunction(stack, "DeepSpaceReader", "readdeepspace", {
+	const reader = makeGoFunction(stack, "DeepSpaceReader", "readdeepspace", {
 		description: "Read the published JPL Horizons snapshot",
 		timeout: Duration.seconds(10),
 		environment,
@@ -83,29 +81,4 @@ export function addDeepSpaceFeed(stack: Stack, bucket: s3.IBucket, api: apigatew
 	});
 	(missedCollections.node.defaultChild as cloudwatch.CfnAlarm).treatMissingData =
 		Fn.conditionIf(collectionEnabled.logicalId, "breaching", "notBreaching").toString();
-}
-
-function makeFunction(
-	stack: Stack,
-	id: string,
-	asset: string,
-	props: Omit<lambda.FunctionProps, "runtime" | "architecture" | "code" | "handler" | "logGroup" | "role">,
-): lambda.Function {
-	const role = new iam.Role(stack, `${id}Role`, {
-		assumedBy: new iam.ServicePrincipal("lambda.amazonaws.com"),
-	});
-	const logGroup = new logs.LogGroup(stack, `${id}Logs`, {
-		retention: logs.RetentionDays.ONE_WEEK,
-		removalPolicy: RemovalPolicy.RETAIN,
-	});
-	logGroup.grantWrite(role);
-	return new lambda.Function(stack, id, {
-		...props,
-		role,
-		logGroup,
-		runtime: lambda.Runtime.PROVIDED_AL2023,
-		architecture: lambda.Architecture.ARM_64,
-		code: lambda.Code.fromAsset(`../functions/out/${asset}`),
-		handler: "bootstrap",
-	});
 }

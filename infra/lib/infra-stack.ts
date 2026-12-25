@@ -3,6 +3,7 @@ import { Construct } from "constructs";
 import * as functions from "./functions/functions";
 import * as api from "./api/api";
 import { addDeepSpaceFeed } from "./deep-space";
+import { addSnapshotFeeds } from "./snapshot-feeds";
 
 export class SpaceRustStack extends cdk.Stack {
 	constructor(scope: Construct, id: string, props?: cdk.StackProps) {
@@ -96,5 +97,6 @@ export class SpaceRustStack extends cdk.Stack {
 		spaceBitsApiUsagePlan.addApiKey(apiKey);
 
 		addDeepSpaceFeed(this, bucket, spaceBitsApi);
+		addSnapshotFeeds(this, bucket, spaceBitsApi);
 	}
 }
