@@ -71,22 +71,22 @@ func SpaceCloudInfraStack(scope constructs.Construct, id string, props *InfraSta
 		Resources: jsii.Strings(*bucket.ArnForObjects(jsii.String(launchesKey))),
 	}))
 
-	// Twice daily event rule
-	twiceDailyEventRule := awsevents.NewRule(
+	// Runs every 15 minutes so that launch reminders notice slips. The construct ID and rule name still say
+	// twice daily because changing either would replace the rule, which the release script blocks.
+	collectLaunchRule := awsevents.NewRule(
 		stack,
 		jsii.String("data_builder_event_twice_daily"),
 		&awsevents.RuleProps{
 			RuleName: jsii.String("dataBuilderEventTwiceDaily"),
 			Enabled:  jsii.Bool(true),
 			Schedule: awsevents.Schedule_Cron(&awsevents.CronOptions{
-				Hour:   jsii.String("0/12"),
-				Minute: jsii.String("0"),
+				Minute: jsii.String("0/15"),
 			}),
 		},
 	)
 
 	// Add targets to event rule(s)
-	twiceDailyEventRule.AddTarget(awseventstargets.NewLambdaFunction(collectLaunchFunction, nil))
+	collectLaunchRule.AddTarget(awseventstargets.NewLambdaFunction(collectLaunchFunction, nil))
 
 	return stack
 }
