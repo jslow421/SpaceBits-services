@@ -31,13 +31,17 @@ The people collector combines current human spaceflight and expedition data from
 
 [Backend CI](.github/workflows/backend-ci.yml) checks pull requests into `main` and pushes to `main`. Only successful main pushes produce release candidates. Each candidate contains both synthesized CDK assemblies with the tested binaries. GitHub keeps these artifacts for 14 days. CI has no AWS deployment credentials.
 
-[Backend deploy](.github/workflows/backend-deploy.yml) is a separate manual workflow. It accepts one existing stack and the successful CI run ID for the current `main` commit. It checks the repository, event, branch, commit and attempt, downloads the corresponding assembly, and prepares a CloudFormation change set.
+[Backend deploy](.github/workflows/backend-deploy.yml) starts automatically after a successful **Backend CI** push build on `main`. It verifies the workflow, repository, event, branch, commit and run attempt before using the corresponding release artifact. Pull requests cannot trigger a production release.
+
+Open the **Backend deploy** run in GitHub Actions and review the pending `production` deployment. One approval covers both stacks. After approval the job rechecks the build and deploys **SpaceCloudStack** first, then **SpaceRustStack**, using the checked assemblies without rebuilding them.
+
+Automatic releases and manual retries share one production queue. Each stack update checks that the build still matches `main`. An update in progress can finish if `main` advances. A failed first stack or a stale commit stops the second update. A failure in the second stack leaves the completed first stack in place.
 
 The [release script](scripts/deploy-checked-assembly.sh) blocks removals and replacements except for API Gateway deployment rotation. CloudFormation can also flag a resource for conditional replacement when a dependency changes. The script permits CDK analytics metadata updates and narrowly scoped ARN references in log retention and Lambda permissions when the referenced function or event rule updates in place. Other conditional replacements stop the release for investigation. The workflow executes the inspected change set by ARN and waits for the stack update.
 
 ### One-time production setup
 
-Protect the GitHub `production` environment with deployment restricted to `main` and required reviewers. Configure these **environment variables** in GitHub.
+Restrict the GitHub `production` environment to the `main` branch and require a reviewer to approve the production job. Configure these **environment variables** in GitHub.
 
 | Name | Value |
 |---|---|
@@ -50,7 +54,7 @@ Follow [GitHub's AWS OIDC guidance](https://docs.github.com/en/actions/how-tos/s
 
 Before switching writers, check for duplicate triggers and follow the [cutover checklist](docs/plans/go-consolidation.md#cutover). The release script requires the existing bucket or API in the template and checks that stack termination protection matches AWS. If a protected stack differs, preserve its protection in CDK before retrying.
 
-For an authorized release, select **Backend deploy** on `main`, choose the stack and enter the run ID from the **Backend CI** summary. Dispatch each stack separately. If the commit changed or the artifact expired, obtain a successful build of the current commit first.
+To retry a single stack, manually run **Backend deploy** on `main`, choose the stack and enter the run ID from the successful **Backend CI** push build for the current commit. If the artifact expired, rerunning CI on the current `main` commit starts another automatic release of both stacks on success.
 
 ## Explorer operations
 

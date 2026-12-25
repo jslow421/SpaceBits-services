@@ -52,7 +52,9 @@ jobs:
           go test -mod=readonly ./...
           ../../infra/node_modules/.bin/cdk synth SpaceCloudStack --no-lookups --quiet
       - name: Test deployment safeguards against both assemblies
-        run: bash scripts/test-deploy-checked-assembly.sh infra/cdk.out spacecloud/infra/cdk.out
+        run: |
+          bash scripts/test-deploy-checked-assembly.sh infra/cdk.out spacecloud/infra/cdk.out
+          bash scripts/test-backend-deploy.sh
 
       - name: Package verified cloud assemblies
         if: github.event_name == 'push'
