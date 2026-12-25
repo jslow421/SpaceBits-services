@@ -33,6 +33,10 @@ case "$2" in
     ;;
   describe-change-set)
     case "$SCENARIO" in
+      fixture)
+        cat "$CHANGE_FIXTURE"
+        exit 0
+        ;;
       no_updates)
         printf '%s\n' '{"Status":"FAILED","StatusReason":"No updates are to be performed."}'
         exit 0
@@ -71,7 +75,7 @@ write_manifest() {
   ' > "$sandbox/assembly/manifest.json"
 }
 
-if [[ $# == 2 ]]; then
+if [[ $# -ge 2 ]]; then
   export AWS_ACCOUNT_ID=939984321277
   cp "$1/manifest.json" "$sandbox/rust.manifest"
   cp "$1/SpaceRustStack.template.json" "$sandbox/assembly/"
@@ -89,6 +93,7 @@ check() {
   : > "$CALLS"
   bash "$sandbox/scripts/deploy-checked-assembly.sh" "$sandbox/assembly" > "$sandbox/output" 2>&1 || status=$?
   if [[ "$status" != "$result" ]] || [[ $(grep -c '^execute-change-set$' "$CALLS") != "$execution" ]]; then
+    echo "$STACK/$SCENARIO expected exit $result and $execution executions, got exit $status." >&2
     cat "$sandbox/output" "$CALLS"
     exit 1
   fi
@@ -110,12 +115,86 @@ if [[ -f "$sandbox/go.manifest" ]]; then cp "$sandbox/go.manifest" "$sandbox/ass
 check 0 1
 if grep -q 'HorizonsContact' "$CALLS"; then exit 1; fi
 
+if [[ $# == 4 ]]; then
+  export SCENARIO=fixture CHANGE_FIXTURE="$4"
+  check 0 1
+  export STACK=SpaceRustStack CHANGE_FIXTURE="$3"
+  cp "$sandbox/rust.manifest" "$sandbox/assembly/manifest.json"
+  check 0 1
+  export STACK=SpaceCloudStack
+  cp "$sandbox/go.manifest" "$sandbox/assembly/manifest.json"
+fi
+
 for SCENARIO in no_changes no_updates; do
   check 0 0
 done
 for SCENARIO in replace remove failed; do
   check 1 0
 done
+
+# Reproduce the dependency-only changes from the release previews without
+# requiring AWS access or recording live resource IDs.
+template="$sandbox/assembly/SpaceCloudStack.template.json"
+jq '
+  .Resources += {
+    MockFunction: {Type: "AWS::Lambda::Function"},
+    MockRule: {Type: "AWS::Events::Rule"},
+    MockRetention: {Type: "Custom::LogRetention", Properties: {ServiceToken: {"Fn::GetAtt": ["MockFunction", "Arn"]}}},
+    MockPermission: {Type: "AWS::Lambda::Permission", Properties: {
+      FunctionName: {"Fn::GetAtt": ["MockFunction", "Arn"]},
+      SourceArn: {"Fn::GetAtt": ["MockRule", "Arn"]}}}
+  }
+' "$template" > "$sandbox/extended-template.json"
+mv "$sandbox/extended-template.json" "$template"
+
+jq -n '
+  def change($id; $type; $replacement; $details):
+    {ResourceChange: {Action: "Modify", LogicalResourceId: $id, ResourceType: $type,
+      Replacement: $replacement, Scope: ["Properties"], Details: $details}};
+  def arn($name; $replacement; $cause):
+    {Target: {Attribute: "Properties", Name: $name, RequiresRecreation: $replacement},
+      Evaluation: "Dynamic", ChangeSource: "ResourceAttribute", CausingEntity: $cause};
+  {Status: "CREATE_COMPLETE", ExecutionStatus: "AVAILABLE", Changes: [
+    change("CDKMetadata"; "AWS::CDK::Metadata"; "Conditional"; [
+      {Target: {Attribute: "Properties", Name: "Analytics", RequiresRecreation: "Conditionally"},
+        Evaluation: "Static", ChangeSource: "DirectModification"}]),
+    change("MockRetention"; "Custom::LogRetention"; "Conditional"; [
+      arn("ServiceToken"; "Conditionally"; "MockFunction.Arn")]),
+    change("MockPermission"; "AWS::Lambda::Permission"; "Conditional"; [
+      arn("SourceArn"; "Always"; "MockRule.Arn"), arn("FunctionName"; "Always"; "MockFunction.Arn")]),
+    change("MockFunction"; "AWS::Lambda::Function"; "False"; []),
+    change("MockRule"; "AWS::Events::Rule"; "False"; [])
+  ]}
+' > "$sandbox/refresh.json"
+export SCENARIO=fixture CHANGE_FIXTURE="$sandbox/refresh.json"
+check 0 1
+
+export CHANGE_FIXTURE="$sandbox/blocked.json"
+for mutation in \
+  '.Changes[0].ResourceChange.LogicalResourceId = "OtherMetadata"' \
+  '.Changes[0].ResourceChange.Details[0].Target.Name = "OtherProperty"' \
+  '.Changes[0].ResourceChange.Details[0].Evaluation = "Dynamic"' \
+  '.Changes[1].ResourceChange.Details[0].Target.RequiresRecreation = "Always"' \
+  '.Changes[1].ResourceChange.Scope += ["Metadata"]' \
+  '.Changes[1].ResourceChange.Details[0].ChangeSource = "DirectModification"' \
+  '.Changes[2].ResourceChange.Details = []' \
+  'del(.Changes[2].ResourceChange.Details)' \
+  '.Changes[2].ResourceChange.Details[0].CausingEntity = "MockRule.Name"' \
+  '.Changes[2].ResourceChange.Details[0].CausingEntity = "OtherRule.Arn" | .Changes[4].ResourceChange.LogicalResourceId = "OtherRule"' \
+  '.Changes[2].ResourceChange.Details[0].Target.Name = "Principal"' \
+  '.Changes[2].ResourceChange.Details += [(.Changes[2].ResourceChange.Details[0] | .Target.Name = "SourceAccount")]' \
+  '.Changes[3].ResourceChange.Action = "Add"' \
+  '.Changes[3].ResourceChange.ResourceType = "AWS::Events::Rule"' \
+  '.Changes[3].ResourceChange.Replacement = "True"' \
+  'del(.Changes[4])'; do
+  jq "$mutation" "$sandbox/refresh.json" > "$CHANGE_FIXTURE"
+  check 1 0
+done
+export CHANGE_FIXTURE="$sandbox/refresh.json"
+jq 'del(.Resources.MockRule)' "$template" > "$sandbox/missing-rule-template.json"
+mv "$sandbox/missing-rule-template.json" "$template"
+check 1 0
+export SCENARIO=update
 
 write_manifest "aws://$AWS_ACCOUNT_ID/$AWS_REGION" OtherStack
 check 1 0

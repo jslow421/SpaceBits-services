@@ -85,14 +85,68 @@ fi
 
 jq -r '.Changes[]?.ResourceChange | [.Action, .LogicalResourceId, .ResourceType, (.Replacement // "-")] | @tsv' <<<"$changes"
 # Route changes rotate the REST API deployment while retaining the stage and
-# public endpoint. Block other replacements or removals for separate review.
-if ! jq -e '
+# public endpoint. The other exceptions cover CDK metadata and ARN references
+# to resources updated in place in this change set.
+if ! jq -e --slurpfile template "$assembly/$STACK.template.json" '
+  def metadata_refresh($resource):
+    $resource.LogicalResourceId == "CDKMetadata"
+    and $resource.ResourceType == "AWS::CDK::Metadata"
+    and ($resource.Details | length == 1)
+    and ($resource.Details[0] |
+      .Target.Attribute == "Properties"
+      and .Target.Name == "Analytics"
+      and .Target.RequiresRecreation == "Conditionally"
+      and .Evaluation == "Static"
+      and .ChangeSource == "DirectModification"
+      and .CausingEntity == null);
+
+  def arn_reference_refresh($resource; $resources):
+    ($template[0].Resources[$resource.LogicalResourceId]) as $definition
+    | $definition.Type == $resource.ResourceType
+    and all($resource.Details[];
+      . as $detail
+      | (($detail.CausingEntity // "") | split(".")) as $reference
+      | (
+          if $resource.ResourceType == "Custom::LogRetention"
+            and $detail.Target.Name == "ServiceToken"
+            and $detail.Target.RequiresRecreation == "Conditionally"
+          then "AWS::Lambda::Function"
+          elif $resource.ResourceType == "AWS::Lambda::Permission"
+            and $detail.Target.RequiresRecreation == "Always"
+          then (
+            if $detail.Target.Name == "FunctionName" then "AWS::Lambda::Function"
+            elif $detail.Target.Name == "SourceArn" then "AWS::Events::Rule"
+            else null end
+          )
+          else null end
+        ) as $dependency_type
+      | $dependency_type != null
+          and $detail.Target.Attribute == "Properties"
+          and $detail.Evaluation == "Dynamic"
+          and $detail.ChangeSource == "ResourceAttribute"
+          and ($reference | length == 2)
+          and $reference[1] == "Arn"
+          and ($definition.Properties[$detail.Target.Name] == {"Fn::GetAtt": $reference})
+          and $template[0].Resources[$reference[0]].Type == $dependency_type
+          and any($resources[];
+            .LogicalResourceId == $reference[0]
+            and .ResourceType == $dependency_type
+            and .Action == "Modify"
+            and .Replacement == "False"));
+
   .Status == "CREATE_COMPLETE" and .ExecutionStatus == "AVAILABLE"
   and (.Changes | type == "array" and length > 0)
-  and all(.Changes[]; .ResourceChange as $r |
-    $r.ResourceType == "AWS::ApiGateway::Deployment"
-    or $r.Action == "Add"
-    or ($r.Action == "Modify" and $r.Replacement == "False"))
+  and ([.Changes[].ResourceChange] as $resources
+    | all($resources[]; . as $r |
+      $r.ResourceType == "AWS::ApiGateway::Deployment"
+      or $r.Action == "Add"
+      or ($r.Action == "Modify" and $r.Replacement == "False")
+      or ($r.Action == "Modify" and $r.Replacement == "Conditional"
+        and $r.Scope == ["Properties"]
+        and ($r.Details | type == "array" and length > 0)
+        and (metadata_refresh($r)
+          or (($r.ResourceType | IN("Custom::LogRetention", "AWS::Lambda::Permission"))
+            and arn_reference_refresh($r; $resources))))))
 ' <<<"$changes" >/dev/null; then
   echo "Blocked or unavailable change set. Review $change_set_id before proceeding." >&2
   exit 1

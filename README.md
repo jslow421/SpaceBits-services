@@ -36,7 +36,9 @@ The Go build emits Linux ARM64 `bootstrap` binaries in `spacecloud/out/collect_l
 
 [Backend CI](.github/workflows/backend-ci.yml) checks pull requests into `main` and pushes to `main`. Only successful main pushes produce release candidates. Each candidate contains both synthesized CDK assemblies with the tested binaries. GitHub keeps these artifacts for 14 days. CI has no AWS deployment credentials.
 
-[Backend deploy](.github/workflows/backend-deploy.yml) is a separate manual workflow. It accepts one existing stack and the successful CI run ID for the current `main` commit. It checks the repository, event, branch, commit and attempt, downloads the corresponding assembly, and prepares a CloudFormation change set. The [release script](scripts/deploy-checked-assembly.sh) blocks removals and replacements except for API Gateway deployment rotation. A blocked change requires investigation. The workflow executes the inspected change set by ARN and waits for the stack update.
+[Backend deploy](.github/workflows/backend-deploy.yml) is a separate manual workflow. It accepts one existing stack and the successful CI run ID for the current `main` commit. It checks the repository, event, branch, commit and attempt, downloads the corresponding assembly, and prepares a CloudFormation change set.
+
+The [release script](scripts/deploy-checked-assembly.sh) blocks removals and replacements except for API Gateway deployment rotation. CloudFormation can also flag a resource for conditional replacement when a dependency changes. The script permits CDK analytics metadata updates and narrowly scoped ARN references in log retention and Lambda permissions when the referenced function or event rule updates in place. Other conditional replacements stop the release for investigation. The workflow executes the inspected change set by ARN and waits for the stack update.
 
 ### One-time production setup
 
