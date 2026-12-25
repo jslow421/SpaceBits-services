@@ -68,7 +68,7 @@ export function retrieveNearEarthObjectsFunction(stack: cdk.Stack, role: Role, b
 		stack: stack,
 		role: role,
 		bucketName: bucketName,
-		functionName: "RetrieveStoredNEOJsonForApi",
+		functionName: `${stack.stackName}-RetrieveStoredNEOJsonForApi`,
 		fileName: "retrievenearearthobjects",
 		environment: {
 			BUCKET_NAME: bucketName,
@@ -82,7 +82,7 @@ export function nearEarthObjectsRetrievalFunction(stack: cdk.Stack, role: Role, 
 		stack: stack,
 		role: role,
 		bucketName: bucketName,
-		functionName: "retrieve-near-earth-objects-rust",
+		functionName: `${stack.stackName}-retrieve-near-earth-objects-rust`,
 		fileName: "readnearearthobjects",
 		environment: {
 			BUCKET_NAME: bucketName,
@@ -94,7 +94,7 @@ export function nearEarthObjectsRetrievalFunction(stack: cdk.Stack, role: Role, 
 
 function createRustLambdaFunctionArm64(props: CreateRustLambdaFunctionArm64Props) {
 	return new cdk.aws_lambda.Function(props.stack, props.id, {
-		functionName: `${props.stack.stackName}-${props.functionName}`,
+		functionName: props.functionName,
 		runtime: cdk.aws_lambda.Runtime.PROVIDED_AL2,
 		memorySize: 128,
 		timeout: cdk.Duration.seconds(30),

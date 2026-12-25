@@ -1,0 +1,107 @@
+name: Backend CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      CARGO_BUILD_JOBS: "2"
+      CARGO_TERM_COLOR: always
+      CDK_DISABLE_VERSION_CHECK: "1"
+      CDK_DISABLE_TELEMETRY: "true"
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@4b73464bb391d4059bd26b0524d20df3927bd417 # v6.3.0
+        with:
+          go-version: "1.26.x"
+          cache-dependency-path: |
+            functions/go.sum
+            spacecloud/infra/go.sum
+      - uses: actions/setup-node@53b83947a5a98c8d113130e565377fae1a50d02f # v6.3.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: infra/package-lock.json
+      - name: Test Go services
+        working-directory: functions
+        run: |
+          go test -mod=readonly ./...
+          go vet -mod=readonly ./...
+      - name: Build Go Lambda packages
+        run: make -C functions go
+
+      - name: Install pinned legacy Rust build tools
+        run: |
+          rustup toolchain install 1.98.1 --profile minimal --target aarch64-unknown-linux-gnu
+          echo 'RUSTUP_TOOLCHAIN=1.98.1' >> "$GITHUB_ENV"
+
+          tools=$(mktemp -d "$RUNNER_TEMP/rust-build.XXXXXX")
+          curl --fail --silent --show-error --location --retry 3 \
+            https://github.com/cargo-lambda/cargo-lambda/releases/download/v1.9.2/cargo-lambda-v1.9.2.x86_64-unknown-linux-musl.tar.gz \
+            --output "$tools/cargo-lambda.tar.gz"
+          curl --fail --silent --show-error --location --retry 3 \
+            https://ziglang.org/download/0.17.1/zig-x86_64-linux-0.17.1.tar.xz \
+            --output "$tools/zig.tar.xz"
+          (
+            cd "$tools"
+            sha256sum --check <<'CHECKSUMS'
+          b5c258c424ebaef39541c3641f33c51137ee6c426016f365628fedb2c737271d  cargo-lambda.tar.gz
+          3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a  zig.tar.xz
+          CHECKSUMS
+          )
+          tar -xzf "$tools/cargo-lambda.tar.gz" -C "$tools"
+          tar -xJf "$tools/zig.tar.xz" -C "$tools"
+          cargo_lambda=$(find "$tools" -type f -name cargo-lambda -print -quit)
+          zig=$(find "$tools" -type f -name zig -print -quit)
+          test -x "$cargo_lambda"
+          test -x "$zig"
+          printf '%s\n' "$(dirname "$cargo_lambda")" "$(dirname "$zig")" >> "$GITHUB_PATH"
+      - name: Build existing Amazon Linux 2 Lambda packages
+        env:
+          CARGO_TARGET_DIR: ${{ runner.temp }}/backend-cargo-target
+        run: bash scripts/build-rust-lambdas.sh
+
+      - name: Check SpaceBits service infrastructure
+        working-directory: infra
+        run: |
+          npm ci
+          npm run build -- --noEmit
+          npm test -- --runInBand
+          npm run cdk -- synth SpaceRustStack --no-lookups --quiet
+      - name: Check Space Cloud infrastructure
+        working-directory: spacecloud/infra
+        run: |
+          go test -mod=readonly ./...
+          ../../infra/node_modules/.bin/cdk synth SpaceCloudStack --no-lookups --quiet
+      - name: Test deployment safeguards against both assemblies
+        run: bash scripts/test-deploy-checked-assembly.sh infra/cdk.out spacecloud/infra/cdk.out
+
+      - name: Package verified cloud assemblies
+        if: github.event_name == 'push'
+        run: |
+          tar -C infra/cdk.out -czf "$RUNNER_TEMP/SpaceRustStack.tar.gz" .
+          tar -C spacecloud/infra/cdk.out -czf "$RUNNER_TEMP/SpaceCloudStack.tar.gz" .
+      - name: Upload assemblies for release
+        if: github.event_name == 'push'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: backend-assemblies-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/SpaceRustStack.tar.gz
+            ${{ runner.temp }}/SpaceCloudStack.tar.gz
+          if-no-files-found: error
+          retention-days: 14
+      - name: Record the release candidate
+        if: github.event_name == 'push'
+        run: printf 'Verified backend assemblies for `%s` in CI run `%s` (attempt `%s`).\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" >> "$GITHUB_STEP_SUMMARY"
