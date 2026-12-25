@@ -1,10 +1,10 @@
 all: go
 
-.PHONY: all go go-launches go-explorer go-feeds
+.PHONY: all go go-launches go-explorer go-feeds go-iss go-space-weather
 
 GO_LAMBDA_BUILD = CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -mod=readonly -trimpath -tags lambda.norpc -ldflags "-s -w"
 
-go: go-launches go-explorer go-feeds
+go: go-launches go-explorer go-feeds go-iss go-space-weather
 
 go-launches:
 	$(GO_LAMBDA_BUILD) -o ../spacecloud/out/collect_launches/bootstrap ./collectNextRocketLaunches
@@ -12,6 +12,14 @@ go-launches:
 go-explorer:
 	$(GO_LAMBDA_BUILD) -o out/collectdeepspace/bootstrap ./collectdeepspace
 	$(GO_LAMBDA_BUILD) -o out/readdeepspace/bootstrap ./readdeepspace
+
+go-iss:
+	$(GO_LAMBDA_BUILD) -o out/collectiss/bootstrap ./collectiss
+	$(GO_LAMBDA_BUILD) -o out/readiss/bootstrap ./readiss
+
+go-space-weather:
+	$(GO_LAMBDA_BUILD) -o out/collectspaceweather/bootstrap ./collectspaceweather
+	$(GO_LAMBDA_BUILD) -o out/readspaceweather/bootstrap ./readspaceweather
 
 go-feeds:
 	$(GO_LAMBDA_BUILD) -o out/readupcominglaunches/bootstrap ./readupcominglaunches
