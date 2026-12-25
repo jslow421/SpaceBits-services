@@ -1,6 +1,10 @@
 name: Backend deploy
 
 on:
+  workflow_run:
+    workflows: [Backend CI]
+    branches: [main]
+    types: [completed]
   workflow_dispatch:
     inputs:
       stack:
@@ -17,54 +21,55 @@ on:
 
 permissions: {}
 
-concurrency:
-  group: backend-production
-  cancel-in-progress: false
-
 jobs:
   verify:
-    if: github.ref == 'refs/heads/main'
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.head_sha == github.sha))
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       actions: read
+      contents: read
     outputs:
+      run_id: ${{ steps.verify.outputs.run_id }}
       run_attempt: ${{ steps.verify.outputs.run_attempt }}
+      stacks: ${{ steps.verify.outputs.stacks }}
     steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
       - name: Check the successful main build
         id: verify
         env:
           GH_TOKEN: ${{ github.token }}
-          CI_RUN_ID: ${{ inputs.ci_run_id }}
-        run: |
-          if [[ ! "$CI_RUN_ID" =~ ^[0-9]+$ ]]; then
-            echo "Expected a numeric Backend CI run ID." >&2
-            exit 1
-          fi
-          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CI_RUN_ID")
-          attempt=$(jq -er --arg sha "$GITHUB_SHA" --arg repo "$GITHUB_REPOSITORY" '
-            select(.path == ".github/workflows/backend-ci.yml"
-              and .event == "push" and .head_branch == "main"
-              and .head_repository.full_name == $repo and .head_sha == $sha
-              and .status == "completed" and .conclusion == "success")
-            | .run_attempt
-          ' <<<"$run") || {
-            echo "Use a successful Backend CI push run for main at $GITHUB_SHA." >&2
-            exit 1
-          }
-          echo "run_attempt=$attempt" >> "$GITHUB_OUTPUT"
+          CI_RUN_ID: ${{ github.event.workflow_run.id || inputs.ci_run_id }}
+          CI_RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+          SELECTED_STACK: ${{ inputs.stack }}
+        run: bash scripts/backend-release.sh verify
 
   deploy:
     needs: verify
     runs-on: ubuntu-24.04
     timeout-minutes: 55
+    concurrency:
+      group: backend-production
+      cancel-in-progress: false
+      queue: max
     environment: production
     permissions:
       actions: read
       contents: read
       id-token: write
     env:
-      STACK: ${{ inputs.stack }}
+      RELEASE_STACKS: ${{ needs.verify.outputs.stacks }}
+      CI_RUN_ID: ${{ needs.verify.outputs.run_id }}
+      CI_RUN_ATTEMPT: ${{ needs.verify.outputs.run_attempt }}
       AWS_ACCOUNT_ID: ${{ vars.AWS_ACCOUNT_ID }}
       AWS_REGION: ${{ vars.AWS_REGION }}
       AWS_PAGER: ""
@@ -72,17 +77,14 @@ jobs:
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
+          ref: ${{ github.sha }}
           persist-credentials: false
-      - name: Confirm the dispatch still targets main
+      - name: Confirm the release still targets main
         env:
           GH_TOKEN: ${{ github.token }}
           AWS_DEPLOY_ROLE_ARN: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
         run: |
-          head=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
-          if [[ "$head" != "$GITHUB_SHA" ]]; then
-            echo "Main advanced while this run was queued. Dispatch for $head." >&2
-            exit 1
-          fi
+          bash scripts/backend-release.sh check
           if [[ ! "$AWS_ACCOUNT_ID" =~ ^[0-9]{12}$ || -z "$AWS_REGION" || -z "$AWS_DEPLOY_ROLE_ARN" ]]; then
             echo "Set AWS_ACCOUNT_ID, AWS_REGION, and AWS_DEPLOY_ROLE_ARN in the production environment." >&2
             exit 1
@@ -100,16 +102,9 @@ jobs:
           name: backend-assemblies-${{ needs.verify.outputs.run_attempt }}
           path: ${{ runner.temp }}/backend-assemblies
           github-token: ${{ github.token }}
-          run-id: ${{ inputs.ci_run_id }}
-      - name: Unpack the target assembly
-        run: |
-          case "$STACK" in
-            SpaceRustStack|SpaceCloudStack) ;;
-            *) echo "Unexpected stack name." >&2; exit 1 ;;
-          esac
-          dir="$RUNNER_TEMP/checked-assembly"
-          mkdir "$dir"
-          tar -xzf "$RUNNER_TEMP/backend-assemblies/$STACK.tar.gz" -C "$dir"
+          run-id: ${{ needs.verify.outputs.run_id }}
+      - name: Unpack the checked assemblies
+        run: bash scripts/backend-release.sh unpack
       - name: Assume the production release role
         uses: aws-actions/configure-aws-credentials@8df5847569e6427dd6c4fb1cf565c83acfa8afa7 # v6.0.0
         with:
@@ -119,6 +114,7 @@ jobs:
           role-session-name: spacebits-${{ github.run_id }}
       - name: Deploy the verified assembly
         env:
+          GH_TOKEN: ${{ github.token }}
           CDK_DISABLE_VERSION_CHECK: "1"
           CDK_DISABLE_TELEMETRY: "true"
-        run: bash scripts/deploy-checked-assembly.sh "$RUNNER_TEMP/checked-assembly"
+        run: bash scripts/backend-release.sh deploy
