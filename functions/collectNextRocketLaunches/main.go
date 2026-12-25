@@ -15,12 +15,10 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
+	"github.com/jslow421/SpaceBits-services/functions/internal/snapshot"
 )
 
-const (
-	launchURL              = "https://fdo.rocketlaunch.live/json/launches/next/5"
-	maxLaunchResponseBytes = 2 << 20
-)
+const launchURL = "https://fdo.rocketlaunch.live/json/launches/next/5"
 
 type objectWriter interface {
 	PutObject(context.Context, *s3.PutObjectInput, ...func(*s3.Options)) (*s3.PutObjectOutput, error)
@@ -70,18 +68,21 @@ func fetchLaunches(ctx context.Context, client *http.Client, url string) ([]byte
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("fetch launches: unexpected HTTP status %d", resp.StatusCode)
 	}
-	body, err := io.ReadAll(io.LimitReader(resp.Body, maxLaunchResponseBytes+1))
+	body, err := io.ReadAll(io.LimitReader(resp.Body, snapshot.MaxBytes+1))
 	if err != nil {
 		return nil, fmt.Errorf("read launch response: %w", err)
 	}
-	if len(body) > maxLaunchResponseBytes {
+	if len(body) > snapshot.MaxBytes {
 		return nil, errors.New("launch response exceeds size limit")
 	}
-	snapshot, err := normalizeLaunches(body)
+	payload, err := normalizeLaunches(body)
 	if err != nil {
 		return nil, fmt.Errorf("invalid launch response: %w", err)
 	}
-	return snapshot, nil
+	if len(payload) > snapshot.MaxBytes {
+		return nil, errors.New("encoded launch snapshot exceeds size limit")
+	}
+	return payload, nil
 }
 
 func main() {

@@ -1,0 +1,10 @@
+{
+  "count": 3,
+  "next": null,
+  "previous": null,
+  "results": [
+    {"spacestation":{"name":"Tiangong space station"},"crew":[{"astronaut":{"id":764}},{"astronaut":{"id":917}},{"astronaut":{"id":916}}]},
+    {"spacestation":{"name":"International Space Station"},"crew":[{"astronaut":{"id":650}},{"astronaut":{"id":713}},{"astronaut":{"id":642}},{"astronaut":{"id":710}},{"astronaut":{"id":915}},{"astronaut":{"id":649}},{"astronaut":{"id":582}}]},
+    {"spacestation":{"name":"Tiangong space station"},"crew":[{"astronaut":{"id":684}},{"astronaut":{"id":926}},{"astronaut":{"id":925}},{"astronaut":{"id":764}}]}
+  ]
+}

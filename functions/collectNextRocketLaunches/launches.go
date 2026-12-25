@@ -10,7 +10,7 @@ import (
 
 type launchObject map[string]json.RawMessage
 
-// Normalize the upstream fields that differ from the current Rust reader's
+// Normalize the upstream fields that differ from the launch reader's
 // contract, keeping unknown fields and nulls on optional fields intact.
 func normalizeLaunches(body []byte) ([]byte, error) {
 	var response launchObject
@@ -122,7 +122,7 @@ func normalizePad(parent launchObject) error {
 	if !missingOrNull(location["state_name"]) {
 		location["statename"] = location["state_name"]
 	}
-	// The Rust reader accepts either spelling, but rejects both in one object.
+	// The reader accepts either spelling, but rejects both in one object.
 	delete(location, "state_name")
 	defaultNullStrings(location, "state", "statename")
 	if err := requireFields[uint64](location, "id"); err != nil {
@@ -143,7 +143,7 @@ func normalizeWeather(launch launchObject, field string) error {
 	raw := launch[field]
 	if missingOrNull(raw) {
 		if field == "weather_temp" {
-			// The Rust reader requires an integer and the old writer used zero.
+			// The reader requires an integer and the old writer used zero.
 			launch[field] = json.RawMessage("0")
 		}
 		return nil

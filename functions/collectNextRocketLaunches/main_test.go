@@ -16,6 +16,7 @@ import (
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
+	"github.com/jslow421/SpaceBits-services/functions/internal/snapshot"
 )
 
 type recordingWriter struct {
@@ -53,8 +54,8 @@ func TestCollectNormalizesSnapshotWithoutLosingData(t *testing.T) {
 		t.Errorf("not stored at the expected bucket/key as JSON: %#v", writer.input)
 	}
 
-	// Compare the entire output. Only the fields forced by the legacy
-	// Rust reader's required types and integer weather format may change.
+	// Compare the entire output. Only the fields forced by the
+	// reader's required types and integer weather format may change.
 	want := decodeJSON(t, source)
 	launches := want["result"].([]any)
 	first := launches[0].(map[string]any)
@@ -85,7 +86,7 @@ func TestCollectDoesNotWriteInvalidSnapshot(t *testing.T) {
 		body   string
 	}{
 		{"upstream error", http.StatusTooManyRequests, source},
-		{"oversized response", http.StatusOK, strings.Repeat(" ", maxLaunchResponseBytes+1)},
+		{"oversized response", http.StatusOK, strings.Repeat(" ", snapshot.MaxBytes+1)},
 		{"non-json", http.StatusOK, "<html>Not available</html>"},
 		{"truncated json", http.StatusOK, source[:len(source)/2]},
 		{"null result", http.StatusOK, `{"valid_auth":false,"count":0,"limit":5,"total":0,"last_page":0,"result":null}`},
@@ -128,6 +129,25 @@ func TestCollectPublishesValidEmptyResultAndReturnsWriteErrors(t *testing.T) {
 	}
 	if !reflect.DeepEqual(decodeJSON(t, writer.body), decodeJSON(t, []byte(source))) {
 		t.Errorf("valid empty array was not preserved: %s", writer.body)
+	}
+}
+
+func TestCollectRejectsOversizedEncodedSnapshot(t *testing.T) {
+	// JSON marshaling escapes each raw '<' as six bytes.
+	source := `{"valid_auth":false,"count":0,"limit":5,"total":0,"last_page":0,"result":[],"description":"` +
+		strings.Repeat("<", snapshot.MaxBytes/5) + `"}`
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, source)
+	}))
+	defer server.Close()
+
+	writer := &recordingWriter{}
+	c := collector{http: server.Client(), s3: writer, url: server.URL, bucket: "shared-bucket", key: "launches.json"}
+	if err := c.collect(t.Context()); err == nil || err.Error() != "encoded launch snapshot exceeds size limit" {
+		t.Fatalf("expected encoded size rejection, got %v", err)
+	}
+	if writer.input != nil {
+		t.Fatal("oversized encoded snapshot reached S3")
 	}
 }
 

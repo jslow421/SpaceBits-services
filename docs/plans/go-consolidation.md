@@ -1,50 +1,32 @@
-# SpaceBits migration to Go
+# SpaceBits Go migration and recovery
 
-## Scope and current state
+All eight application functions build from [one Go module](../../functions/go.mod). The [launch collector](../../functions/collectNextRocketLaunches) and [bucket stack](../../spacecloud/infra/infra.go) came from [Space Cloud at 86737c3](https://github.com/jslow421/spacecloud/tree/86737c32b97b97f08592c044b419d3633cd5a9a4). The [Explorer](deep-space-explorer.md) collector and reader also ran in Go before this migration. The five remaining ports ship together in the API assembly. Building this source does not change production.
 
-The backend sources now live together in `SpaceBits-services`. The active launch collector and bucket stack came from [Space Cloud at 86737c3](https://github.com/jslow421/spacecloud/tree/86737c32b97b97f08592c044b419d3633cd5a9a4). Its unreferenced Go people handlers and old workflow are excluded. The new [Deep Space Explorer](deep-space-explorer.md) uses the application module in `functions/`. Five Rust functions remain. This is a source inventory, not a record of a production cutover.
-
-Keep **two CloudFormation stacks**. [SpaceCloudStack](../../spacecloud/infra/infra.go) owns `spaceclouddatabucket` and the launch writer. [SpaceRustStack](../../infra/lib/infra-stack.ts) imports that bucket and owns the API and other handlers. Keep the stack names, construct IDs, physical names, domain and stages stable even as the runtime changes. Moving resources between stacks or translating the TypeScript CDK app is outside this migration.
+Keep the two CloudFormation stacks. **SpaceCloudStack** owns `spaceclouddatabucket` and the launch writer. **SpaceRustStack** imports the bucket and owns the API and other handlers. Some resource names still contain "Rust" to preserve their identities. Keep the same names, asset paths, domain and stage during the update.
 
 | Feed | Production key | Refresh in UTC | GET contract at api.spacebits.net |
 |---|---|---|---|
 | Launches | `launches.json` | 00:00 and 12:00 | `/upcomingLaunches` → `launches.result`, `date` |
-| Near-Earth objects | `near_earth_objects.json` | 05:00 daily | `/neo` requires API key → `data.near_earth_objects`, `updated_date_time` |
+| Near-Earth objects | `near_earth_objects.json` | 05:00 daily | `/neo` requires an API key → `data.near_earth_objects`, `updated_date_time` |
 | People in space | `people_in_space.json` | Every two hours | `/people` → `people`, `update_time` |
 | Explorer | `deep-space.json` | 00:15 daily when configured | `/deep-space` → `schemaVersion`, `source`, `spacecraft` |
 
-## AWS baseline from December 24, 2026
+## What changes
 
-Both stacks were in `UPDATE_COMPLETE` in `us-east-1` with termination protection off. All three existing schedules were enabled and their S3 objects had refreshed that day. The people collector is named `get-and-store-people-in-space` without a stack prefix. Preserve that name to avoid replacing the Lambda.
+- The [launch reader](../../functions/readupcominglaunches) keeps the previous envelope, placeholder date, nullable fields, integer weather values and `statename` to `state_name` conversion.
+- The [NEO reader](../../functions/retrievenearearthobjects) and [collector](../../functions/collectandstorenearearthobjects) share [snapshot validation](../../functions/internal/neo). The collector selects the requested UTC day and reads the encrypted NASA key from `/space_cloud/keys/nasa_api_key`. Both paths strip API keys from upstream links, including links in older snapshots.
+- The [people collector](../../functions/getpeopleinspacedata) replaces the plaintext Open Notify feed with [Launch Library 2 by The Space Devs](https://thespacedevs.com/llapi). It joins active human space travelers to station expeditions by astronaut ID. People without a station match appear as `Unknown`. Incomplete responses or missing ISS or Tiangong coverage leave the last snapshot untouched. Revisit that coverage check if either station becomes uncrewed. The [reader](../../functions/readpeople) retains the timestamp, maps `Shenzhou 15` to `Shenzhou15` and accepts other craft names as strings.
+- The launch, NEO and people collectors and readers share a 2 MiB snapshot limit. Collectors check the encoded size before replacing data. The [readers](../../functions/internal/feedreader) return 503 with a retry interval for unavailable or invalid snapshots. API Gateway continues to enforce the NEO client key separately from the NASA credential.
+- The five ports use Linux ARM64 bootstraps on `provided.al2023`. Each has one object permission and its own logging permissions. Four functions move to separate roles before the original role narrows to the NEO collector. Only this collector needs SSM access.
 
-The deployed bucket still has deletion and replacement policies set to `Delete` and no versioning. The proposed retention policies protect the bucket during stack changes, but cannot recover an overwritten snapshot. Save a separate copy of each object before switching writers.
+## Cutover
 
-The AWS account has a GitHub OIDC provider and CDK bootstrap version 25. The backend repository had no GitHub environments or Actions variables at inspection time. Configure a dedicated production role and environment before releasing. The only SpaceBits CodeBuild project found in this region was for the web application, which has its own release process.
+1. Run the [local checks and Backend CI](../../README.md#local-checks). Retain the previous release assembly and verify that the Lambda packages and configuration can be restored. Privately back up each current S3 object before changing writers. Bucket retention alone does not recover overwritten data. Treat old NEO backups as sensitive.
+2. Test both new collectors against isolated storage and compare reader responses using the same inputs. Check the live Launch Library roster, station labels and timestamp with the mobile and web consumers. Keep one production writer per key.
+3. Release each stack separately through [Backend deploy](../../.github/workflows/backend-deploy.yml) when authorized. Start with **SpaceCloudStack** to apply the launch writer's size check. Verify bucket retention and the launch feed. Then release **SpaceRustStack** outside the collection windows. Keep the deployment guard enabled. Expect four new roles and policies, five in-place function migrations and a narrower existing role and policy. Stop for unexpected replacements, removals, grants or routing changes.
+4. Monitor requests during the update because Lambda applies configuration and code separately. Check CORS and response bodies for all four routes. Verify 403 on unauthenticated `/neo`, success with a valid client key and no NASA key in any response link. After the reader and writer are safe, rotate the upstream NASA credential through the existing secure parameter and verify the refreshed snapshot without printing the key.
+5. Verify fresh timestamps, counts and usable responses after two scheduled cycles per writer. Watch function errors and the age of stored objects. Keep release evidence separate from source tests.
 
-## Before the first release
+## Recovery
 
-1. Compare deployed templates, schedules, API settings, IAM and release triggers against the assemblies from [GitHub Actions](../../README.md). Check any externally managed CodeBuild projects and the previous repository's release process for duplicate publishers. Disable obsolete triggers only as part of an authorized cutover. Verify one release path per stack and one writer per key.
-2. Capture sanitized S3 and API examples for each existing feed and save recoverable snapshots and the working deployment packages and settings. Check both web and mobile consumption, including the mobile [people](https://github.com/jslow421/spacebits-mobile/blob/a4015dd7b88b66922e97dc232e5a84c7d8db0553/components/people-in-space.jsx) and [NEO](https://github.com/jslow421/spacebits-mobile/blob/a4015dd7b88b66922e97dc232e5a84c7d8db0553/components/neo.jsx) readers. Verify deployed consumers independently of local worktrees.
-3. Review the `SpaceCloudStack` change set first. The original bucket declared `DESTROY`. Require retention for deletion and replacement, the same bucket logical ID and name, and no bucket replacement. Validate the launch writer with the current Rust reader. Observe two scheduled writes before retiring the former release path. Never destroy the stack to move its source.
-4. Review `SpaceRustStack` separately. Confirm no unexpected IAM expansion, route, schedule or domain changes. Check the Explorer IAM roles, contact parameter and schedule. Verify the new snapshot before the separate web team enables the feature. No frontend rollout is part of this repository.
-
-## Remaining ports in order
-
-Use one focused change per row. Start with saved payloads, compare old and new results from identical input, then switch the existing function in place. Keep the old package available. Build each Go command as a Linux ARM64 bootstrap on `provided.al2023` with the existing make and Actions targets. Preserve the asset path until both build and CDK are switched together. Give each function only its own S3 actions and required parameters. The legacy shared Rust role currently has bucket-wide read, write and delete permissions, including on the Explorer key. Replace it with key-specific roles as the handlers move over. After the last port, verify that no legacy grants remain.
-
-| Order | Rust source | Behavior and migration checks |
-|---|---|---|
-| 1 | [Launch reader](../../functions/readupcominglaunches/src/main.rs) | Use the Go collector's snapshot. Preserve nullable fields, `statename` input and `state_name` output, weather number types, the existing date placeholder, empty lists and the launch envelope. Validate both timed and unscheduled launches. |
-| 2 | [NEO reader](../../functions/retrievenearearthobjects/src/main.rs) | Move the hardcoded key into configuration. Compare both timestamp fields, nested arrays, links and units. Test API Gateway rejection without a key, success with a valid key and browser preflight. |
-| 3 | [People reader](../../functions/readpeople/src/main.rs) | Keep the timestamp format and known craft labels, including `Shenzhou 15` mapping to `Shenzhou15`. Define a string fallback for new craft names and test it. Leave web visibility to the web owner. |
-| 4 | [NEO collector](../../functions/collectandstorenearearthobjects/src/main.rs) | Preserve the SSM key location and the `out/readnearearthobjects` asset. Select the requested UTC day explicitly. Check midnight rollover, empty results, HTTPS JPL links and all distance/velocity units. Sanitize URLs so a NASA key cannot leak into logs or public links. Propagate failed writes. |
-| 5 | [People collector](../../functions/getpeopleinspacedata/src/main.rs) | Select and test an HTTPS source before switching away from plaintext Open Notify. Verify attribution, crew coverage, craft names and timestamp compatibility. If the source remains unresolved, keep this port separate so the others can ship. |
-
-The five existing handlers use `provided.al2`. [AWS's runtime schedule](https://docs.aws.amazon.com/lambda/latest/dg/runtime-support-policy.html) lists July 29, 2027 for blocking new functions and August 31, 2027 for blocking updates on that runtime. Recheck dates before release. If a port is delayed, verify its existing Rust binary on AL2023 and move its runtime separately before the deadline. Test rollback on a supported runtime.
-
-## Acceptance and recovery
-
-- **Readers** — Compare status, CORS and JSON against fixtures, including missing and malformed snapshots. Verify client rendering and authentication. Restore the previous package and settings on any regression.
-- **Collectors** — Test timeouts, upstream schema changes and failed writes. Compare trial outputs under isolated keys. Never let two writers target the same production key. On failure pause the affected writer, reinstate its package and settings, restore the saved object if needed, and check the reader before resuming.
-- **Each release** — Require independent review, a change set with no unexpected replacement or deletion, endpoint smoke checks, and two successful scheduled cycles with fresh data. Record results with the release.
-- **Retirement** — After the final successful port, remove unused Rust crates, shared models, lockfiles and the Rust build steps together. Confirm both stacks build from a clean checkout. Archive the former repository only after explicit approval and a check for remaining consumers.
+If a collector fails, pause its schedule before restoring a known good snapshot or package. Restore matching configuration and permissions with the package, verify the reader, then resume one writer. Avoid restoring a reader that publishes credentials or a writer that reintroduces them. Use sanitized NEO data and keep the safe reader in place during recovery. Check the previous people reader accepts every stored craft label before rolling it back. Use an explicitly authorized recovery release for infrastructure changes. Keep the bucket, API and both stacks in place.

@@ -1,7 +1,6 @@
 import * as cdk from "aws-cdk-lib";
 import { Construct } from "constructs";
 import * as functions from "./functions/functions";
-import * as iam from "./iam/iam";
 import * as api from "./api/api";
 import { addDeepSpaceFeed } from "./deep-space";
 
@@ -9,49 +8,24 @@ export class SpaceRustStack extends cdk.Stack {
 	constructor(scope: Construct, id: string, props?: cdk.StackProps) {
 		super(scope, id, props);
 
-		const BUCKET_NAME = "spaceclouddatabucket";
-		const spaceBitsLambdaRole = iam.createLambdaRole(this);
-
-		//! Functions
-		// Read function
-		const readFunction = functions.readFunction(this, spaceBitsLambdaRole);
-
-		// Get and store NEO for the day
-		const nearEarthObjectsRetrievalFunction = functions.nearEarthObjectsRetrievalFunction(
-			this,
-			spaceBitsLambdaRole,
-			BUCKET_NAME,
-		);
-
-		// Retrieve Near Earth Objects from stored JSON
-		const retrieveNearEarthObjectsFunction = functions.retrieveNearEarthObjectsFunction(
-			this,
-			spaceBitsLambdaRole,
-			BUCKET_NAME,
-		);
-
-		// Get and store people in space data
-		const getAndStorePeopleInSpaceFunction = functions.getAndStorePeopleInSpaceFunction(
-			this,
-			spaceBitsLambdaRole,
-			BUCKET_NAME,
-		);
-
-		// Get upcoming launch JSON for API
-		const getUpcomingLaunchJsonForApi = functions.getUpcomingLaunchJsonForApi(
-			this,
-			spaceBitsLambdaRole,
-			BUCKET_NAME,
-		);
-
-		// Get existing bucket
 		const bucket = cdk.aws_s3.Bucket.fromBucketName(this, "SpaceCloudBucket", "spaceclouddatabucket");
 
-		// Grant permissions for bucket to functions
-		bucket.grantRead(readFunction);
-		bucket.grantRead(retrieveNearEarthObjectsFunction);
-		bucket.grantRead(getUpcomingLaunchJsonForApi);
-		bucket.grantReadWrite(nearEarthObjectsRetrievalFunction);
+		const readFunction = functions.readFunction(this, bucket);
+		const nearEarthObjectsRetrievalFunction = functions.nearEarthObjectsRetrievalFunction(this, bucket);
+		const retrieveNearEarthObjectsFunction = functions.retrieveNearEarthObjectsFunction(this, bucket);
+		const getAndStorePeopleInSpaceFunction = functions.getAndStorePeopleInSpaceFunction(this, bucket);
+		const getUpcomingLaunchJsonForApi = functions.getUpcomingLaunchJsonForApi(this, bucket);
+
+		// Move the other functions to their own roles before narrowing the shared role.
+		const legacyRole = nearEarthObjectsRetrievalFunction.role!.node.defaultChild as cdk.aws_iam.CfnRole;
+		for (const fn of [
+			readFunction,
+			retrieveNearEarthObjectsFunction,
+			getAndStorePeopleInSpaceFunction,
+			getUpcomingLaunchJsonForApi,
+		]) {
+			legacyRole.addResourceDependency(fn.node.defaultChild as cdk.aws_lambda.CfnFunction);
+		}
 
 		// Api Gateway
 		const spaceBitsApi = api.createRestApi(this);

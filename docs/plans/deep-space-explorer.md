@@ -22,7 +22,7 @@ Give each mission two or three dated milestones and a link to NASA. Cover the [V
 
 ## Feed and interface
 
-Reuse the [scheduled collection and API pattern](../../infra/lib/infra-stack.ts). The [Go build](go-consolidation.md) lets the feed ship independently of the five Rust ports. The defaults are a daily refresh shortly after 00:00 UTC, the dedicated key `deep-space.json`, and a public, throttled `GET /deep-space` with web CORS on the existing API.
+Reuse the [scheduled collection and API pattern](../../infra/lib/infra-stack.ts). The defaults are a daily refresh shortly after 00:00 UTC, the dedicated key `deep-space.json`, and a public, throttled `GET /deep-space` with web CORS on the existing API.
 
 1. EventBridge invokes one Go collector. Fetch each spacecraft sequentially for the same UTC midnight. Prevent overlapping runs, bound timeouts and retries, and back off on failures. Follow [JPL's fair use policy](https://ssd-api.jpl.nasa.gov/doc/index.php) with a product, version and maintained contact in the User-Agent. Provide that contact before enabling the schedule.
 2. Request [Horizons](https://ssd-api.jpl.nasa.gov/doc/horizons.html) at `https://ssd.jpl.nasa.gov/api/horizons.api` with the target ID as `COMMAND`, `format=json`, `EPHEM_TYPE=OBSERVER`, `CENTER=500@399`, `QUANTITIES=20,21,22`, `CSV_FORMAT=YES` and `RANGE_UNITS=AU`. Use an explicit UTC date range and select the requested row. Parse the CSV table inside the JSON result between `$$SOE` and `$$EOE`. Check for errors even on HTTP 200.

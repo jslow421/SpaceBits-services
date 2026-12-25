@@ -4,12 +4,12 @@ Scheduled AWS Lambda functions write JSON snapshots to S3. API Gateway readers s
 
 | Feed | GET route | Writer | Reader |
 |---|---|---|---|
-| Upcoming launches | `/upcomingLaunches` | Go | Rust |
-| Near-Earth objects | `/neo` (API key) | Rust | Rust |
-| People in space | `/people` | Rust | Rust |
+| Upcoming launches | `/upcomingLaunches` | Go | Go |
+| Near-Earth objects | `/neo` (API key) | Go | Go |
+| People in space | `/people` | Go | Go |
 | [Deep Space Explorer](docs/plans/deep-space-explorer.md) | `/deep-space` | Go | Go |
 
-The active [Space Cloud sources](https://github.com/jslow421/spacecloud/tree/86737c32b97b97f08592c044b419d3633cd5a9a4) are incorporated here under the same MIT license. The Go CDK app in `spacecloud/infra` still owns **SpaceCloudStack**, including the shared bucket and launch writer. The TypeScript CDK app in `infra` still owns **SpaceRustStack**, including the API. The [migration plan](docs/plans/go-consolidation.md) covers the remaining five Rust ports and rollback.
+The active [Space Cloud sources](https://github.com/jslow421/spacecloud/tree/86737c32b97b97f08592c044b419d3633cd5a9a4) are incorporated here under the same MIT license. The Go CDK app in `spacecloud/infra` still owns **SpaceCloudStack**, including the shared bucket and launch writer. The TypeScript CDK app in `infra` still owns **SpaceRustStack**, including the API. The original stack and function names keep the deployed resources stable. See the [Go migration and rollback checklist](docs/plans/go-consolidation.md) before releasing the five ported functions.
 
 ## Local checks
 
@@ -18,19 +18,14 @@ Use Go 1.26, Node.js 22, npm, Bash and jq. Go tests use recorded responses and r
 ```sh
 (cd functions && go test -mod=readonly ./... && go vet -mod=readonly ./...)
 make -C functions go
-bash scripts/test-deploy-checked-assembly.sh
-(cd infra && npm ci)
+(cd infra && npm ci && npm run build -- --noEmit && npm test -- --runInBand && npm run cdk -- synth SpaceRustStack --no-lookups --quiet)
 (cd spacecloud/infra && go test -mod=readonly ./... && ../../infra/node_modules/.bin/cdk synth SpaceCloudStack --no-lookups --quiet)
+bash scripts/test-deploy-checked-assembly.sh infra/cdk.out spacecloud/infra/cdk.out
 ```
 
-The API stack still needs the five Rust executables. Use the Rust toolchain, ARM64 target, Cargo Lambda and Zig versions in [Backend CI](.github/workflows/backend-ci.yml).
+The Go build emits eight static Linux ARM64 `bootstrap` binaries. The launch collector goes to `spacecloud/out/collect_launches`. The seven API stack functions go to `functions/out`. The NEO collector keeps its historical output directory `readnearearthobjects`.
 
-```sh
-bash scripts/build-rust-lambdas.sh
-(cd infra && npm run build -- --noEmit && npm test -- --runInBand && npm run cdk -- synth SpaceRustStack --no-lookups --quiet)
-```
-
-The Go build emits Linux ARM64 `bootstrap` binaries in `spacecloud/out/collect_launches`, `functions/out/collectdeepspace` and `functions/out/readdeepspace`. Rust packages also land in `functions/out`. These directories are build outputs.
+The people collector combines current human spaceflight and expedition data from [Launch Library 2 by The Space Devs](https://thespacedevs.com/llapi). The NEO collector uses [NASA NeoWs](https://api.nasa.gov/) with the encrypted SSM parameter named by `KEY_LOCATION`. The three migrated readers return a retryable 503 if a snapshot is missing or invalid.
 
 ## GitHub Actions
 
@@ -53,7 +48,7 @@ Protect the GitHub `production` environment with deployment restricted to `main`
 
 Follow [GitHub's AWS OIDC guidance](https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-in-aws). Restrict the role trust to audience `sts.amazonaws.com` and the exact subject for this repository's `production` environment. Check whether the repository uses immutable IDs in its subject. No long-lived AWS keys are needed. Verify the [CDK bootstrap roles](https://docs.aws.amazon.com/cdk/v2/guide/bootstrapping-env.html) exist in the intended account and region. Limit the release role to the required CDK deployment and asset publishing roles and permission to describe the target stacks, list and inspect change sets and execute the approved change sets for those stacks.
 
-Before the first release, check for legacy external triggers and follow the [cutover checklist](docs/plans/go-consolidation.md#before-the-first-release). The release script requires the existing bucket or API in the template and checks that stack termination protection matches AWS. If a protected stack differs, preserve its protection in CDK before retrying.
+Before switching writers, check for duplicate triggers and follow the [cutover checklist](docs/plans/go-consolidation.md#cutover). The release script requires the existing bucket or API in the template and checks that stack termination protection matches AWS. If a protected stack differs, preserve its protection in CDK before retrying.
 
 For an authorized release, select **Backend deploy** on `main`, choose the stack and enter the run ID from the **Backend CI** summary. Dispatch each stack separately. If the commit changed or the artifact expired, obtain a successful build of the current commit first.
 

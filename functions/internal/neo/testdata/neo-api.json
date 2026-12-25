@@ -1,0 +1,64 @@
+{
+  "data": {
+    "links": {
+      "next": "https://api.nasa.gov/neo/rest/v1/feed?start_date=2026-12-25&end_date=2026-12-25&detailed=false",
+      "prev": "https://api.nasa.gov/neo/rest/v1/feed?start_date=2026-12-23&end_date=2026-12-23&detailed=false",
+      "this": "https://api.nasa.gov/neo/rest/v1/feed?start_date=2026-12-24&end_date=2026-12-24&detailed=false"
+    },
+    "element_count": 1,
+    "updated_date_time": "2026-12-25 00:00:01.123456789 UTC",
+    "near_earth_objects": [
+      {
+        "id": "2033342",
+        "neo_reference_id": "2033342",
+        "name": "33342 (1998 WT24)",
+        "nasa_jpl_url": "https://ssd.jpl.nasa.gov/tools/sbdb_lookup.html#/?sstr=2033342",
+        "absolute_magnitude_h": 18.02,
+        "estimated_diameter": {
+          "feet": {
+            "estimated_diameter_max": 4853.1646994743,
+            "estimated_diameter_min": 2170.4012348054
+          },
+          "kilometers": {
+            "estimated_diameter_max": 1.4792445531,
+            "estimated_diameter_min": 0.6615382752
+          },
+          "meters": {
+            "estimated_diameter_max": 1479.244553064,
+            "estimated_diameter_min": 661.5382751995
+          },
+          "miles": {
+            "estimated_diameter_max": 0.9191596672,
+            "estimated_diameter_min": 0.4110606996
+          }
+        },
+        "is_potentially_hazardous_asteroid": true,
+        "close_approach_data": [
+          {
+            "close_approach_date": "2026-12-24",
+            "epoch_date_close_approach": 1798098000000,
+            "miss_distance": {
+              "astronomical": "0.1012262867",
+              "kilometers": "15143236.878329329",
+              "lunar": "39.3770255263",
+              "miles": "9409571.0685855802"
+            },
+            "orbiting_body": "Earth",
+            "relative_velocity": {
+              "kilometers_per_hour": "43858.2479119873",
+              "kilometers_per_second": "12.1828466422",
+              "miles_per_hour": "27251.809653979"
+            }
+          }
+        ],
+        "is_sentry_object": false,
+        "links": {
+          "next": null,
+          "prev": null,
+          "this": "https://api.nasa.gov/neo/rest/v1/neo/2033342"
+        }
+      }
+    ]
+  },
+  "updated_date_time": "2026-12-25 00:00:01.123456789 UTC"
+}
