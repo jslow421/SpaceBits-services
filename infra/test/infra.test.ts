@@ -127,6 +127,30 @@ test("preserves the existing custom domain, stage, routes and authentication", (
 	}
 });
 
+test("monitors errors and missed invocations of the people collector", () => {
+	const metric = {
+		Namespace: "AWS/Lambda",
+		Dimensions: [{ Name: "FunctionName", Value: { Ref: peopleWriter } }],
+		Period: 7200,
+		Statistic: "Sum",
+		Threshold: 1,
+	};
+	template.hasResourceProperties("AWS::CloudWatch::Alarm", {
+		...metric,
+		MetricName: "Errors",
+		ComparisonOperator: "GreaterThanOrEqualToThreshold",
+		EvaluationPeriods: 1,
+		TreatMissingData: "notBreaching",
+	});
+	template.hasResourceProperties("AWS::CloudWatch::Alarm", {
+		...metric,
+		MetricName: "Invocations",
+		ComparisonOperator: "LessThanThreshold",
+		EvaluationPeriods: 2,
+		TreatMissingData: "breaching",
+	});
+});
+
 test("publishes deep space as a public read-only route with CORS", () => {
 	const resource = template.getResourceId("AWS::ApiGateway::Resource", {
 		Properties: { PathPart: "deep-space" },
