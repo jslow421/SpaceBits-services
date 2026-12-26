@@ -117,4 +117,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           CDK_DISABLE_VERSION_CHECK: "1"
           CDK_DISABLE_TELEMETRY: "true"
+          ALERT_EMAIL: ${{ secrets.ALERT_EMAIL }}
         run: bash scripts/backend-release.sh deploy

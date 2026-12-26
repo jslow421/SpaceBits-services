@@ -60,6 +60,10 @@ args=(deploy "$STACK" --app "$assembly" --exclusively --require-approval never
   --method prepare-change-set --change-set-name "$change_set")
 if [[ "$STACK" == SpaceRustStack ]]; then
   args+=(--parameters "SpaceRustStack:HorizonsContact=${HORIZONS_CONTACT:-}")
+  # Omitting this keeps the deployed address, so a missing secret cannot remove the subscription.
+  if [[ -n "${ALERT_EMAIL:-}" ]]; then
+    args+=(--parameters "SpaceRustStack:AlertEmail=$ALERT_EMAIL")
+  fi
 fi
 infra/node_modules/.bin/cdk "${args[@]}"
 

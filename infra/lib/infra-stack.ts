@@ -2,6 +2,7 @@ import * as cdk from "aws-cdk-lib";
 import { Construct } from "constructs";
 import * as functions from "./functions/functions";
 import * as api from "./api/api";
+import { addAlarmNotifications } from "./alarm-notifications";
 import { addDeepSpaceFeed } from "./deep-space";
 import { addSnapshotFeeds } from "./snapshot-feeds";
 
@@ -115,5 +116,7 @@ export class SpaceRustStack extends cdk.Stack {
 
 		addDeepSpaceFeed(this, bucket, spaceBitsApi);
 		addSnapshotFeeds(this, bucket, spaceBitsApi);
+
+		addAlarmNotifications(this);
 	}
 }
