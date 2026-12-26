@@ -221,6 +221,7 @@ test("scopes the collector and reader to their own S3 snapshot", () => {
 describe.each([
 	{ path: "iss", schedule: "rate(1 hour)", period: 3600 },
 	{ path: "space-weather", schedule: "rate(5 minutes)", period: 300 },
+	{ path: "launch-results", schedule: "rate(1 hour)", period: 3600 },
 ])("/$path", ({ path, schedule, period }) => {
 	const snapshotKey = `${path}.json`;
 	const functionProperties = {

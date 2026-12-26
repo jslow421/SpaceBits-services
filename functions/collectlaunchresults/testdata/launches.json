@@ -1,0 +1,58 @@
+{
+  "count": 7000,
+  "next": "https://ll.thespacedevs.com/2.3.0/launches/previous/?format=json&limit=20&mode=normal&offset=20",
+  "previous": null,
+  "results": [
+    {
+      "id": "00000000-0000-4000-8000-000000000002",
+      "name": "Electron | Test Failure Flight",
+      "status": {"id": 4, "name": "Launch Failure", "abbrev": "Failure"},
+      "net": "2026-12-20T03:15:00Z",
+      "failreason": "The second stage shut down early.",
+      "launch_service_provider": {"id": 147, "name": "Rocket Lab"},
+      "rocket": {"id": 2, "configuration": {"id": 26, "name": "Electron", "full_name": "Electron"}},
+      "mission": {
+        "id": 2,
+        "name": "Test Failure Flight",
+        "description": "Rideshare of small satellites.",
+        "orbit": {"id": 17, "name": "Sun-Synchronous Orbit", "abbrev": "SSO"}
+      },
+      "pad": {
+        "id": 166,
+        "name": "Rocket Lab Launch Complex 1B",
+        "location": {"id": 10, "name": "Onenui Station, Mahia Peninsula, New Zealand"}
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000001",
+      "name": "Falcon 9 Block 5 | Starlink Group 10-30",
+      "status": {"id": 3, "name": "Launch Successful", "abbrev": "Success"},
+      "net": "2026-12-24T11:30:00Z",
+      "failreason": "",
+      "launch_service_provider": {"id": 121, "name": "SpaceX"},
+      "rocket": {"id": 1, "configuration": {"id": 164, "name": "Falcon 9", "full_name": "Falcon 9 Block 5"}},
+      "mission": {
+        "id": 1,
+        "name": "Starlink Group 10-30",
+        "description": "A batch of satellites for the Starlink constellation.",
+        "orbit": {"id": 8, "name": "Low Earth Orbit", "abbrev": "LEO"}
+      },
+      "pad": {
+        "id": 80,
+        "name": "Space Launch Complex 40",
+        "location": {"id": 12, "name": "Cape Canaveral SFS, FL, USA"}
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000003",
+      "name": "Unknown Payload",
+      "status": {"id": 7, "name": "Launch was a Partial Failure", "abbrev": "Partial Failure"},
+      "net": "2026-12-18T20:00:00+08:00",
+      "failreason": "",
+      "launch_service_provider": {"name": ""},
+      "rocket": {"configuration": {"name": "Ceres-1", "full_name": ""}},
+      "mission": null,
+      "pad": {"name": "", "location": null}
+    }
+  ]
+}

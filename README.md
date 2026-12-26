@@ -10,8 +10,9 @@ Scheduled AWS Lambda functions write JSON snapshots to S3. API Gateway readers s
 | [Deep Space Explorer](docs/plans/deep-space-explorer.md) | `/deep-space` | Go | Go |
 | [ISS trajectory](docs/plans/iss.md) | `/iss` | Go | Go |
 | [Space weather and aurora](docs/plans/space-weather.md) | `/space-weather` | Go | Go |
+| [Launch results](docs/plans/launch-results.md) | `/launch-results` | Go | Go |
 
-Both new feeds are public and require no location parameters. The ISS collector checks NASA hourly for a new trajectory. The space weather collector checks NOAA every five minutes for geomagnetic activity and aurora predictions. Use the timestamps in each feed to determine which predictions still apply. A successful fetch can return older source data.
+The ISS and space weather feeds are public and require no location parameters. The ISS collector checks NASA hourly for a new trajectory. The space weather collector checks NOAA every five minutes for geomagnetic activity and aurora predictions. Use the timestamps in each feed to determine which predictions still apply. A successful fetch can return older source data.
 
 For each new backend feature, [file a frontend implementation issue](AGENTS.md) in the web repository and link it in the backend PR.
 
@@ -29,7 +30,7 @@ make -C functions go
 bash scripts/test-deploy-checked-assembly.sh infra/cdk.out spacecloud/infra/cdk.out
 ```
 
-The Go build emits twelve static Linux ARM64 `bootstrap` binaries. The launch collector goes to `spacecloud/out/collect_launches`. The eleven API stack functions go to `functions/out`. The NEO collector keeps its historical output directory `readnearearthobjects`.
+The Go build emits fourteen static Linux ARM64 `bootstrap` binaries. The launch collector goes to `spacecloud/out/collect_launches`. The thirteen API stack functions go to `functions/out`. The NEO collector keeps its historical output directory `readnearearthobjects`.
 
 The people collector combines current human spaceflight and expedition data from [Launch Library 2 by The Space Devs](https://thespacedevs.com/llapi). The NEO collector uses [NASA NeoWs](https://api.nasa.gov/) with the encrypted SSM parameter named by `KEY_LOCATION`. The three migrated readers return a retryable 503 if a snapshot is missing or invalid.
 

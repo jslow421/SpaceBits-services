@@ -33,6 +33,13 @@ export function addSnapshotFeeds(stack: Stack, bucket: s3.IBucket, api: apigatew
 		readerAsset: "readspaceweather",
 		interval: Duration.minutes(5),
 	});
+	addSnapshotFeed(stack, bucket, api, {
+		id: "LaunchResults",
+		path: "launch-results",
+		collectorAsset: "collectlaunchresults",
+		readerAsset: "readlaunchresults",
+		interval: Duration.hours(1),
+	});
 }
 
 function addSnapshotFeed(stack: Stack, bucket: s3.IBucket, api: apigateway.RestApi, props: SnapshotFeedProps): void {
