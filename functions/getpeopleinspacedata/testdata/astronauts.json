@@ -3,15 +3,15 @@
   "next": null,
   "previous": null,
   "results": [
-    {"id":582,"name":"Jessica Watkins","in_space":true},
-    {"id":642,"name":"Joshua Kutryk","in_space":true},
-    {"id":649,"name":"Anna Kikina","in_space":true},
-    {"id":650,"name":"Pyotr Dubrov","in_space":true},
-    {"id":684,"name":"Tang Hongbo","in_space":true},
-    {"id":710,"name":"Luke Delaney","in_space":true},
-    {"id":713,"name":"Anil Menon","in_space":true},
-    {"id":764,"name":"Zhu Yangzhu","in_space":true},
-    {"id":915,"name":"Sergey Teteryatnikov","in_space":true},
-    {"id":925,"name":"Wu Yi","in_space":true}
+    {"id":582,"name":"Jessica Watkins","in_space":true,"agency":{"name":"National Aeronautics and Space Administration","abbrev":"NASA"},"nationality":[{"nationality_name":"American"}],"time_in_space":"P255DT12H24M36S","last_flight":"2026-10-01T15:10:06Z"},
+    {"id":642,"name":"Joshua Kutryk","in_space":true,"agency":{"name":"Canadian Space Agency","abbrev":"CSA"},"nationality":[{"nationality_name":"Canadian"}],"time_in_space":"P84DT23H22M38S","last_flight":"2026-10-01T15:10:06Z"},
+    {"id":649,"name":"Anna Kikina","in_space":true,"agency":{"name":"Russian Federal Space Agency (ROSCOSMOS)","abbrev":"RFSA"},"nationality":[{"nationality_name":"Russian"}],"time_in_space":"P321DT9H46M5S","last_flight":"2026-07-14T14:47:43Z"},
+    {"id":650,"name":"Pyotr Dubrov","in_space":true,"agency":{"name":"Russian Federal Space Agency (ROSCOSMOS)","abbrev":"RFSA"},"nationality":[{"nationality_name":"Russian"}],"time_in_space":"P519DT3H30M21S","last_flight":"2026-07-14T14:47:43Z"},
+    {"id":684,"name":"Tang Hongbo","in_space":true,"agency":{"name":"China National Space Administration","abbrev":"CNSA"},"nationality":[{"nationality_name":"Chinese"}],"time_in_space":"P310DT57M29S","last_flight":"2026-11-25T00:18:52Z"},
+    {"id":710,"name":"Luke Delaney","in_space":true,"agency":{"name":"National Aeronautics and Space Administration","abbrev":"NASA"},"nationality":[{"nationality_name":"American"}],"time_in_space":"P84DT23H22M52S","last_flight":"2026-10-01T15:10:06Z"},
+    {"id":713,"name":"Anil Menon","in_space":true,"agency":{"name":"National Aeronautics and Space Administration","abbrev":"NASA"},"nationality":[{"nationality_name":"American"}],"time_in_space":"P163DT23H45M16S","last_flight":"2026-07-14T14:47:43Z"},
+    {"id":764,"name":"Zhu Yangzhu","in_space":true,"agency":{"name":"China National Space Administration","abbrev":"CNSA"},"nationality":[{"nationality_name":"Chinese"}],"time_in_space":"P368DT22H5M24S","last_flight":"2026-05-24T15:08:36Z"},
+    {"id":915,"name":"Sergey Teteryatnikov","in_space":true,"agency":{"name":"Russian Federal Space Agency (ROSCOSMOS)","abbrev":"RFSA"},"nationality":[{"nationality_name":"Russian"}],"time_in_space":"P84DT23H23M25S","last_flight":"2026-10-01T15:10:06Z"},
+    {"id":925,"name":"Wu Yi","in_space":true,"agency":{"name":"China National Space Administration","abbrev":"CNSA"},"nationality":[{"nationality_name":"Chinese"}],"time_in_space":"P30DT14H14M41S","last_flight":"2026-11-25T00:18:52Z"}
   ]
 }

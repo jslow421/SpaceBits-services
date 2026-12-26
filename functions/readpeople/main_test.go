@@ -39,3 +39,14 @@ func TestTransformRejectsInvalidSnapshots(t *testing.T) {
 		}
 	}
 }
+
+func TestTransformPassesThroughCrewDetails(t *testing.T) {
+	want := `{"update_time":"2026-12-25 01:05:22 +0000","people":[` +
+		`{"name":"Person A","craft":"ISS","agency":"NASA","nationality":"American / Iranian","days_in_space":255,"launched_at":"2026-10-01T15:10:06Z"},` +
+		`{"name":"Person B","craft":"Tiangong","days_in_space":0}]}`
+
+	got, err := transform([]byte(want))
+	if err != nil || string(got) != want {
+		t.Fatalf("transform = %s, %v; want %s", got, err, want)
+	}
+}
