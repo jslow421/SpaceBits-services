@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/jslow421/SpaceBits-services/functions/internal/people"
 	"github.com/jslow421/SpaceBits-services/functions/internal/snapshot"
@@ -22,6 +23,12 @@ type astronaut struct {
 	ID      int    `json:"id"`
 	Name    string `json:"name"`
 	InSpace bool   `json:"in_space"`
+
+	// Optional details stay raw, so that an unexpected shape never fails the collection.
+	Agency      json.RawMessage `json:"agency"`
+	Nationality json.RawMessage `json:"nationality"`
+	TimeInSpace json.RawMessage `json:"time_in_space"`
+	LastFlight  json.RawMessage `json:"last_flight"`
 }
 
 type expedition struct {
@@ -35,7 +42,7 @@ type expedition struct {
 	} `json:"crew"`
 }
 
-func fetchRoster(ctx context.Context, client *http.Client, apiURL string) ([]people.Person, error) {
+func fetchRoster(ctx context.Context, client *http.Client, apiURL string, now time.Time) ([]people.Person, error) {
 	astronauts, err := fetchList[astronaut](ctx, client, apiURL+astronautsPath)
 	if err != nil {
 		return nil, fmt.Errorf("get current astronauts: %w", err)
@@ -44,7 +51,7 @@ func fetchRoster(ctx context.Context, client *http.Client, apiURL string) ([]peo
 	if err != nil {
 		return nil, fmt.Errorf("get active expeditions: %w", err)
 	}
-	return matchStations(astronauts, expeditions)
+	return matchStations(astronauts, expeditions, now)
 }
 
 func fetchList[T any](ctx context.Context, client *http.Client, url string) ([]T, error) {
@@ -83,7 +90,7 @@ func fetchList[T any](ctx context.Context, client *http.Client, url string) ([]T
 	return list.Results, nil
 }
 
-func matchStations(astronauts []astronaut, expeditions []expedition) ([]people.Person, error) {
+func matchStations(astronauts []astronaut, expeditions []expedition, now time.Time) ([]people.Person, error) {
 	locations := make(map[int]string)
 	for _, expedition := range expeditions {
 		station := stationLabel(expedition.Station.Name)
@@ -119,7 +126,7 @@ func matchStations(astronauts []astronaut, expeditions []expedition) ([]people.P
 			station = "Unknown"
 		}
 		stations[station] = true
-		roster = append(roster, people.Person{Name: astronaut.Name, Craft: station})
+		roster = append(roster, astronaut.person(station, now))
 	}
 	if !stations["ISS"] || !stations["Tiangong"] {
 		return nil, errors.New("current roster lacks ISS or Tiangong coverage")

@@ -10,6 +10,14 @@ const TimestampLayout = "2006-01-02 15:04:05 -0700"
 type Person struct {
 	Name  string `json:"name"`
 	Craft string `json:"craft"`
+
+	// The rest are optional: older snapshots and incomplete upstream records omit them.
+	Agency      string `json:"agency,omitempty"`
+	Nationality string `json:"nationality,omitempty"`
+	// DaysInSpace is the career total in whole days, including the current flight.
+	DaysInSpace *int `json:"days_in_space,omitempty"`
+	// LaunchedAt is when the current flight launched, in RFC 3339.
+	LaunchedAt string `json:"launched_at,omitempty"`
 }
 
 type Snapshot struct {

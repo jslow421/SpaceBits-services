@@ -38,7 +38,7 @@ func (c collector) collect(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, 25*time.Second)
 	defer cancel()
 
-	roster, err := fetchRoster(ctx, c.http, c.apiURL)
+	roster, err := fetchRoster(ctx, c.http, c.apiURL, c.now())
 	if err != nil {
 		return err
 	}
