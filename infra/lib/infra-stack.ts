@@ -2,6 +2,7 @@ import * as cdk from "aws-cdk-lib";
 import { Construct } from "constructs";
 import * as functions from "./functions/functions";
 import * as api from "./api/api";
+import { addAlarmNotifications } from "./alarm-notifications";
 import { addDeepSpaceFeed } from "./deep-space";
 import { addSnapshotFeeds } from "./snapshot-feeds";
 
@@ -61,8 +62,9 @@ export class SpaceRustStack extends cdk.Stack {
 		const spaceBitsApiUsagePlan = api.createApiUsagePlan(this, spaceBitsApi);
 
 		// Event rules
+		const peopleCollectionInterval = cdk.Duration.hours(2);
 		const everyTwoHoursEventRule = new cdk.aws_events.Rule(this, "everyTwoHoursEventRule", {
-			schedule: cdk.aws_events.Schedule.rate(cdk.Duration.hours(2)),
+			schedule: cdk.aws_events.Schedule.rate(peopleCollectionInterval),
 			enabled: true,
 			ruleName: "everyTwoHoursEventRule",
 		});
@@ -92,11 +94,29 @@ export class SpaceRustStack extends cdk.Stack {
 		everyTwoHoursEventRule.addTarget(new cdk.aws_events_targets.LambdaFunction(getAndStorePeopleInSpaceFunction));
 		dailyEventRule.addTarget(new cdk.aws_events_targets.LambdaFunction(nearEarthObjectsRetrievalFunction));
 
+		new cdk.aws_cloudwatch.Alarm(this, "PeopleCollectionErrors", {
+			alarmDescription: "The /people collector failed. Check its logs.",
+			metric: getAndStorePeopleInSpaceFunction.metricErrors({ period: peopleCollectionInterval, statistic: "Sum" }),
+			threshold: 1,
+			evaluationPeriods: 1,
+			treatMissingData: cdk.aws_cloudwatch.TreatMissingData.NOT_BREACHING,
+		});
+		new cdk.aws_cloudwatch.Alarm(this, "PeopleMissedCollections", {
+			alarmDescription: "The /people collector did not run for two collection periods.",
+			metric: getAndStorePeopleInSpaceFunction.metricInvocations({ period: peopleCollectionInterval, statistic: "Sum" }),
+			comparisonOperator: cdk.aws_cloudwatch.ComparisonOperator.LESS_THAN_THRESHOLD,
+			threshold: 1,
+			evaluationPeriods: 2,
+			treatMissingData: cdk.aws_cloudwatch.TreatMissingData.BREACHING,
+		});
+
 		// Key for API usage plan
 		const apiKey = spaceBitsApi.addApiKey("SpaceBitsApiKey");
 		spaceBitsApiUsagePlan.addApiKey(apiKey);
 
 		addDeepSpaceFeed(this, bucket, spaceBitsApi);
 		addSnapshotFeeds(this, bucket, spaceBitsApi);
+
+		addAlarmNotifications(this);
 	}
 }

@@ -32,7 +32,7 @@ bash scripts/test-deploy-checked-assembly.sh infra/cdk.out spacecloud/infra/cdk.
 
 The Go build emits fourteen static Linux ARM64 `bootstrap` binaries. The launch collector goes to `spacecloud/out/collect_launches`. The thirteen API stack functions go to `functions/out`. The NEO collector keeps its historical output directory `readnearearthobjects`.
 
-The people collector combines current human spaceflight and expedition data from [Launch Library 2 by The Space Devs](https://thespacedevs.com/llapi). Each person in `/people` has a `name` and `craft`, plus these fields when known: `agency`, `nationality`, `days_in_space` (whole days across all flights as of `update_time`) and `launched_at` (RFC 3339 launch time of the current flight). The NEO collector uses [NASA NeoWs](https://api.nasa.gov/) with the encrypted SSM parameter named by `KEY_LOCATION`. The three migrated readers return a retryable 503 if a snapshot is missing or invalid.
+The people collector combines current human spaceflight and expedition data from [Launch Library 2 by The Space Devs](https://thespacedevs.com/llapi). Each person in `/people` has a `name` and `craft`, plus these fields when known: `agency`, `nationality`, `days_in_space` (whole days across all flights as of `update_time`) and `launched_at` (RFC 3339 launch time of the current flight). CloudWatch alarms cover people collector errors and missed invocations. Every alarm in SpaceRustStack sends an [email notification](#alarm-email). The NEO collector uses [NASA NeoWs](https://api.nasa.gov/) with the encrypted SSM parameter named by `KEY_LOCATION`. The three migrated readers return a retryable 503 if a snapshot is missing or invalid.
 
 ## GitHub Actions
 
@@ -63,8 +63,16 @@ Before switching writers, check for duplicate triggers and follow the [cutover c
 
 To retry a single stack, manually run **Backend deploy** on `main`, choose the stack and enter the run ID from the successful **Backend CI** push build for the current commit. If the artifact expired, rerunning CI on the current `main` commit starts another automatic release of both stacks on success.
 
+### Alarm email
+
+Add the recipient as an **environment secret** named `ALERT_EMAIL` in `production`. Use a secret, not a variable, so GitHub masks the address in workflow logs. Each alarm emails it when it enters `ALARM`. After the first release with the secret, AWS sends a one-time confirmation email. Follow its link within 48 hours to start receiving alerts. Without the secret, no subscription is created, and removing it later keeps the existing subscription. The release check blocks changing the address once subscribed.
+
+If the confirmation link expired (48 hours) or someone unsubscribed, use **Request confirmation** in the SNS console while the subscription is pending, or run `aws sns subscribe` with the same address on the alarm topic.
+
+Alarms already in `ALARM` send nothing until they change state.
+
 ## Explorer operations
 
-The collector requests Voyager 1, Voyager 2 and New Horizons in sequence at 00:15 UTC for that day's midnight epoch. Only the verified JPL Horizons API v1.2 format is accepted. The collector publishes `deep-space.json` with conditional writes and keeps previously valid values if an individual request fails. A partial refresh reports a Lambda error after saving the successful estimates. Check the collector error and missed-invocation alarms, configure notifications in the operating environment, and inspect logs before retrying. For a malformed stored object, restore the last validated snapshot before resuming.
+The collector requests Voyager 1, Voyager 2 and New Horizons in sequence at 00:15 UTC for that day's midnight epoch. Only the verified JPL Horizons API v1.2 format is accepted. The collector publishes `deep-space.json` with conditional writes and keeps previously valid values if an individual request fails. A partial refresh reports a Lambda error after saving the successful estimates. Check the collector error and missed-invocation alarms and inspect logs before retrying. For a malformed stored object, restore the last validated snapshot before resuming.
 
 The reader returns 503 and a retry interval before the first valid snapshot or if storage fails. A 200 response may contain older timestamps or a null estimate. Follow the [API contract and freshness rules](docs/plans/deep-space-explorer.md#when-data-is-missing) when consuming the data.

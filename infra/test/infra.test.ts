@@ -127,6 +127,67 @@ test("preserves the existing custom domain, stage, routes and authentication", (
 	}
 });
 
+test("monitors errors and missed invocations of the people collector", () => {
+	const metric = {
+		Namespace: "AWS/Lambda",
+		Dimensions: [{ Name: "FunctionName", Value: { Ref: peopleWriter } }],
+		Period: 7200,
+		Statistic: "Sum",
+		Threshold: 1,
+	};
+	template.hasResourceProperties("AWS::CloudWatch::Alarm", {
+		...metric,
+		MetricName: "Errors",
+		ComparisonOperator: "GreaterThanOrEqualToThreshold",
+		EvaluationPeriods: 1,
+		TreatMissingData: "notBreaching",
+	});
+	template.hasResourceProperties("AWS::CloudWatch::Alarm", {
+		...metric,
+		MetricName: "Invocations",
+		ComparisonOperator: "LessThanThreshold",
+		EvaluationPeriods: 2,
+		TreatMissingData: "breaching",
+	});
+});
+
+test("sends every alarm to one shared, unencrypted topic", () => {
+	const topics = Object.entries(template.findResources("AWS::SNS::Topic"));
+	expect(topics).toHaveLength(1);
+	const [topicId, topic] = topics[0];
+	expect(topic.Properties?.KmsMasterKeyId).toBeUndefined();
+
+	const alarms = Object.entries(template.findResources("AWS::CloudWatch::Alarm"));
+	expect(alarms.length).toBeGreaterThan(0);
+	for (const [id, { Properties }] of alarms) {
+		expect([id, Properties.AlarmActions]).toEqual([id, [{ Ref: topicId }]]);
+		expect(Properties.OKActions).toBeUndefined();
+		expect(Properties.InsufficientDataActions).toBeUndefined();
+	}
+});
+
+test("subscribes the alert address only when one is supplied", () => {
+	template.hasParameter("AlertEmail", { Type: "String", Default: "", NoEcho: true });
+	template.hasCondition("AlertEmailProvided", {
+		"Fn::Not": [{ "Fn::Equals": [{ Ref: "AlertEmail" }, ""] }],
+	});
+	const [topicId] = Object.keys(template.findResources("AWS::SNS::Topic"));
+	template.resourceCountIs("AWS::SNS::Subscription", 1);
+	template.hasResource("AWS::SNS::Subscription", {
+		Condition: "AlertEmailProvided",
+		Properties: { Protocol: "email", Endpoint: { Ref: "AlertEmail" }, TopicArn: { Ref: topicId } },
+	});
+
+	// CloudFormation matches the allowed pattern against the whole value.
+	const pattern = new RegExp(`^(?:${template.toJSON().Parameters.AlertEmail.AllowedPattern})$`);
+	for (const value of ["", "someone@example.com"]) {
+		expect(pattern.test(value)).toBe(true);
+	}
+	for (const value of ["someone", "someone@", "two words@example.com", "someone@example.com\n"]) {
+		expect(pattern.test(value)).toBe(false);
+	}
+});
+
 test("publishes deep space as a public read-only route with CORS", () => {
 	const resource = template.getResourceId("AWS::ApiGateway::Resource", {
 		Properties: { PathPart: "deep-space" },

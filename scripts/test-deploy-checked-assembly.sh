@@ -100,20 +100,30 @@ check() {
 }
 
 export STACK=SpaceRustStack HORIZONS_CONTACT=spacebits@example.com SCENARIO=rotate
+export ALERT_EMAIL=notify@example.com
 write_manifest aws://unknown-account/unknown-region
 if [[ -f "$sandbox/rust.manifest" ]]; then cp "$sandbox/rust.manifest" "$sandbox/assembly/manifest.json"; fi
 check 0 1
 grep -Fxq 'SpaceRustStack:HorizonsContact=spacebits@example.com' "$CALLS"
+grep -Fxq 'SpaceRustStack:AlertEmail=notify@example.com' "$CALLS"
+if grep -Fq "$ALERT_EMAIL" "$sandbox/output"; then
+  echo "The deployment script printed the alert address." >&2
+  exit 1
+fi
 
-export HORIZONS_CONTACT='' SCENARIO=noop
+export HORIZONS_CONTACT='' ALERT_EMAIL='' SCENARIO=noop
 check 0 0
 grep -Fxq 'SpaceRustStack:HorizonsContact=' "$CALLS"
+if grep -q 'AlertEmail' "$CALLS"; then exit 1; fi
+unset ALERT_EMAIL
+check 0 0
+if grep -q 'AlertEmail' "$CALLS"; then exit 1; fi
 
-export STACK=SpaceCloudStack SCENARIO=update
+export STACK=SpaceCloudStack ALERT_EMAIL=notify@example.com SCENARIO=update
 write_manifest "aws://$AWS_ACCOUNT_ID/$AWS_REGION"
 if [[ -f "$sandbox/go.manifest" ]]; then cp "$sandbox/go.manifest" "$sandbox/assembly/manifest.json"; fi
 check 0 1
-if grep -q 'HorizonsContact' "$CALLS"; then exit 1; fi
+if grep -Eq 'HorizonsContact|AlertEmail' "$CALLS"; then exit 1; fi
 
 if [[ $# == 4 ]]; then
   export SCENARIO=fixture CHANGE_FIXTURE="$4"
