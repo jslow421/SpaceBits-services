@@ -1,0 +1,47 @@
+{
+  "updated_at": "2026-12-25T01:05:22Z",
+  "launches": [
+    {
+      "id": "00000000-0000-4000-8000-000000000001",
+      "name": "Falcon 9 Block 5 | Starlink Group 10-30",
+      "mission": "Starlink Group 10-30",
+      "launched_at": "2026-12-24T11:30:00Z",
+      "outcome": "success",
+      "provider": "SpaceX",
+      "vehicle": "Falcon 9 Block 5",
+      "pad": "Space Launch Complex 40",
+      "location": "Cape Canaveral SFS, FL, USA",
+      "orbit": "Low Earth Orbit",
+      "mission_description": "A batch of satellites for the Starlink constellation.",
+      "failure_reason": null
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000002",
+      "name": "Electron | Test Failure Flight",
+      "mission": "Test Failure Flight",
+      "launched_at": "2026-12-20T03:15:00Z",
+      "outcome": "failure",
+      "provider": "Rocket Lab",
+      "vehicle": "Electron",
+      "pad": "Rocket Lab Launch Complex 1B",
+      "location": "Onenui Station, Mahia Peninsula, New Zealand",
+      "orbit": "Sun-Synchronous Orbit",
+      "mission_description": "Rideshare of small satellites.",
+      "failure_reason": "The second stage shut down early."
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000003",
+      "name": "Unknown Payload",
+      "mission": null,
+      "launched_at": "2026-12-18T12:00:00Z",
+      "outcome": "partial_failure",
+      "provider": null,
+      "vehicle": "Ceres-1",
+      "pad": null,
+      "location": null,
+      "orbit": null,
+      "mission_description": null,
+      "failure_reason": null
+    }
+  ]
+}
