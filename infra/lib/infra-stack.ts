@@ -160,6 +160,14 @@ export class SpaceRustStack extends cdk.Stack {
 		addDeepSpaceFeed(this, bucket, spaceBitsApi);
 		addSnapshotFeeds(this, bucket, spaceBitsApi);
 
+		new cdk.aws_cloudwatch.Alarm(this, "ApiServerErrors", {
+			alarmDescription: "The API returned at least three 5XX responses in 15 minutes. Check the API and reader logs.",
+			metric: spaceBitsApi.deploymentStage.metricServerError({ period: cdk.Duration.minutes(15), statistic: "Sum" }),
+			threshold: 3,
+			evaluationPeriods: 1,
+			treatMissingData: cdk.aws_cloudwatch.TreatMissingData.NOT_BREACHING,
+		});
+
 		addAlarmNotifications(this);
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log"
 	"net/http"
@@ -28,12 +29,17 @@ type reader struct {
 	bucket       string
 	key          string
 	allowHeaders string
+	maxAge       time.Duration
 	transform    func([]byte) ([]byte, error)
 }
 
+// DefaultMaxAge is how long clients may cache a successful feed response.
+const DefaultMaxAge = 5 * time.Minute
+
 // Start serves a stored JSON feed through API Gateway. The transform validates
-// the feed and encodes the corresponding response body.
-func Start(allowHeaders string, transform func([]byte) ([]byte, error)) {
+// the feed and encodes the corresponding response body. Clients may cache a
+// successful response for maxAge.
+func Start(allowHeaders string, maxAge time.Duration, transform func([]byte) ([]byte, error)) {
 	bucket, key := os.Getenv("BUCKET_NAME"), os.Getenv("FILE_NAME")
 	if bucket == "" || key == "" {
 		log.Fatal("BUCKET_NAME and FILE_NAME are required")
@@ -44,7 +50,7 @@ func Start(allowHeaders string, transform func([]byte) ([]byte, error)) {
 	}
 	handler := reader{
 		client: s3.NewFromConfig(cfg), bucket: bucket, key: key,
-		allowHeaders: allowHeaders, transform: transform,
+		allowHeaders: allowHeaders, maxAge: maxAge, transform: transform,
 	}
 	lambda.Start(func(ctx context.Context, _ events.APIGatewayProxyRequest) (events.APIGatewayProxyResponse, error) {
 		return handler.serve(ctx), nil
@@ -62,6 +68,7 @@ func (r reader) serve(ctx context.Context) events.APIGatewayProxyResponse {
 	}
 	body, err := r.load(ctx)
 	if err == nil {
+		headers["Cache-Control"] = fmt.Sprintf("public, max-age=%d", int(r.maxAge.Seconds()))
 		return events.APIGatewayProxyResponse{
 			StatusCode: http.StatusOK, Headers: headers, Body: string(body),
 		}
