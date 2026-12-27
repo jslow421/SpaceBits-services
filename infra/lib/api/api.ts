@@ -2,12 +2,14 @@ import * as cdk from "aws-cdk-lib";
 import { RestApiProps, UsagePlanProps } from "aws-cdk-lib/aws-apigateway";
 
 export function createRestApi(stack: cdk.Stack): cdk.aws_apigateway.RestApi {
-	return new cdk.aws_apigateway.RestApi(stack, "SpaceBitsApi", {
+	const minCompressionSize = cdk.Size.bytes(1024);
+	const restApi = new cdk.aws_apigateway.RestApi(stack, "SpaceBitsApi", {
 		restApiName: "SpaceBits API",
 		description: "This API serves the SpaceBits app.",
 		retainDeployments: false,
 		endpointExportName: "SpaceBitsApiEndpoint",
 		deploy: true,
+		minCompressionSize,
 		endpointConfiguration: {
 			types: [cdk.aws_apigateway.EndpointType.REGIONAL],
 		},
@@ -40,6 +42,9 @@ export function createRestApi(stack: cdk.Stack): cdk.aws_apigateway.RestApi {
 			allowHeaders: cdk.aws_apigateway.Cors.DEFAULT_HEADERS,
 		},
 	} as RestApiProps);
+	// Compression takes effect only after a new deployment.
+	restApi.latestDeployment?.addToLogicalId({ minCompressionSize: minCompressionSize.toBytes() });
+	return restApi;
 }
 
 export function createApiUsagePlan(

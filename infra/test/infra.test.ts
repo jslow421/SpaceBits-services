@@ -129,6 +129,14 @@ test("preserves the existing custom domain, stage, routes and authentication", (
 	}
 });
 
+test("compresses responses of at least 1 KiB and redeploys the API to apply it", () => {
+	template.hasResourceProperties("AWS::ApiGateway::RestApi", { MinimumCompressionSize: 1024 });
+	// The deployment ID that production ran before compression was enabled.
+	const deployments = Object.keys(template.findResources("AWS::ApiGateway::Deployment"));
+	expect(deployments).toHaveLength(1);
+	expect(deployments[0]).not.toBe("SpaceBitsApiDeploymentA67DE2906e37d6649a0f21eb6ce6802f14206e3a");
+});
+
 test("throttles /iss more tightly and keeps its execution logging", () => {
 	const [stage] = Object.values(template.findResources("AWS::ApiGateway::Stage"));
 	expect(stage.Properties.MethodSettings).toHaveLength(2);

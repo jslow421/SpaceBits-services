@@ -20,7 +20,7 @@ The active [Space Cloud sources](https://github.com/jslow421/spacecloud/tree/867
 
 ## API limits, caching and monitoring
 
-Each method allows 50 requests per second with a burst of 100, except `GET /iss`, which allows 5 with a burst of 20. `GET /neo` is also limited by its API key usage plan. Successful reader responses allow clients to cache them for five minutes (`/space-weather` for one). Error responses are not cached.
+Each method allows 50 requests per second with a burst of 100, except `GET /iss`, which allows 5 with a burst of 20. `GET /neo` is also limited by its API key usage plan. Responses of 1 KiB or more are compressed for clients that accept it. Successful reader responses allow clients to cache them for five minutes (`/space-weather` for one). Error responses are not cached.
 
 A CloudWatch alarm fires when the API returns at least three 5XX responses in 15 minutes. An account-wide AWS Budgets cost budget of USD 20 a month emails the [alarm address](#alarm-email) when actual spend passes 80% and when forecast spend passes 100%. The budget exists only when an address is set.
 
