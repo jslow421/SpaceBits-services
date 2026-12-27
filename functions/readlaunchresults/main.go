@@ -20,5 +20,5 @@ func transform(data []byte) ([]byte, error) {
 }
 
 func main() {
-	feedreader.Start("", transform)
+	feedreader.Start("", feedreader.DefaultMaxAge, transform)
 }

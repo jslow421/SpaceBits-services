@@ -109,7 +109,7 @@ test("preserves the existing custom domain, stage, routes and authentication", (
 			HttpMethod: "*",
 			ResourcePath: "/*",
 			ThrottlingBurstLimit: 100,
-			ThrottlingRateLimit: 1000,
+			ThrottlingRateLimit: 50,
 		})]),
 	});
 	for (const [path, keyRequired] of [["people", false], ["neo", true], ["upcomingLaunches", false]] as const) {
@@ -127,6 +127,59 @@ test("preserves the existing custom domain, stage, routes and authentication", (
 			Targets: [{ Arn: { "Fn::GetAtt": [target, "Arn"] }, Id: "Target0" }],
 		});
 	}
+});
+
+test("throttles /iss more tightly and keeps its execution logging", () => {
+	const [stage] = Object.values(template.findResources("AWS::ApiGateway::Stage"));
+	expect(stage.Properties.MethodSettings).toHaveLength(2);
+	expect(stage.Properties.MethodSettings).toEqual(expect.arrayContaining([
+		expect.objectContaining({ HttpMethod: "*", ResourcePath: "/*", LoggingLevel: "INFO" }),
+		expect.objectContaining({
+			HttpMethod: "GET",
+			ResourcePath: "/~1iss",
+			LoggingLevel: "INFO",
+			ThrottlingRateLimit: 5,
+			ThrottlingBurstLimit: 20,
+		}),
+	]));
+});
+
+test("alarms on repeated server errors from the prod stage", () => {
+	const [apiName] = Object.values(template.findResources("AWS::ApiGateway::RestApi"))
+		.map(({ Properties }) => Properties.Name);
+	const [stageId] = Object.keys(template.findResources("AWS::ApiGateway::Stage"));
+	template.hasResourceProperties("AWS::CloudWatch::Alarm", {
+		Namespace: "AWS/ApiGateway",
+		MetricName: "5XXError",
+		Dimensions: [{ Name: "ApiName", Value: apiName }, { Name: "Stage", Value: { Ref: stageId } }],
+		Statistic: "Sum",
+		Period: 900,
+		EvaluationPeriods: 1,
+		Threshold: 3,
+		ComparisonOperator: "GreaterThanOrEqualToThreshold",
+		TreatMissingData: "notBreaching",
+	});
+});
+
+test("budgets USD 20 a month and emails only when an address is supplied", () => {
+	const subscribers = [{ SubscriptionType: "EMAIL", Address: { Ref: "AlertEmail" } }];
+	const notification = (type: string, threshold: number) => ({
+		Notification: {
+			NotificationType: type,
+			Threshold: threshold,
+			ThresholdType: "PERCENTAGE",
+			ComparisonOperator: "GREATER_THAN",
+		},
+		Subscribers: subscribers,
+	});
+	template.resourceCountIs("AWS::Budgets::Budget", 1);
+	template.hasResource("AWS::Budgets::Budget", {
+		Condition: "AlertEmailProvided",
+		Properties: {
+			Budget: Match.exact({ BudgetType: "COST", TimeUnit: "MONTHLY", BudgetLimit: { Amount: 20, Unit: "USD" } }),
+			NotificationsWithSubscribers: [notification("ACTUAL", 80), notification("FORECASTED", 100)],
+		},
+	});
 });
 
 test("monitors errors and missed invocations of the people collector", () => {

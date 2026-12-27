@@ -6,5 +6,5 @@ import (
 )
 
 func main() {
-	feedreader.Start("*", neo.APIResponse)
+	feedreader.Start("*", feedreader.DefaultMaxAge, neo.APIResponse)
 }

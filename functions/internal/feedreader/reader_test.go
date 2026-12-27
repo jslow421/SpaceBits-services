@@ -46,6 +46,7 @@ func TestServeReturnsTransformedSnapshotWithCORS(t *testing.T) {
 					return &s3.GetObjectOutput{Body: body}, nil
 				}),
 				bucket: "test-bucket", key: "people.json", allowHeaders: allowHeaders,
+				maxAge: DefaultMaxAge,
 				transform: func(data []byte) ([]byte, error) {
 					if string(data) != snapshot {
 						t.Fatalf("unexpected snapshot: %s", data)
@@ -57,7 +58,8 @@ func TestServeReturnsTransformedSnapshotWithCORS(t *testing.T) {
 			if got.StatusCode != http.StatusOK || got.Body != response ||
 				got.Headers["Access-Control-Allow-Origin"] != "*" ||
 				got.Headers["Access-Control-Allow-Methods"] != "GET" ||
-				got.Headers["Content-Type"] != "application/json" {
+				got.Headers["Content-Type"] != "application/json" ||
+				got.Headers["Cache-Control"] != "public, max-age=300" {
 				t.Fatalf("unexpected response: %+v", got)
 			}
 			header, exists := got.Headers["Access-Control-Allow-Headers"]
@@ -68,6 +70,20 @@ func TestServeReturnsTransformedSnapshotWithCORS(t *testing.T) {
 				t.Fatal("successful read left the S3 body open")
 			}
 		})
+	}
+}
+
+func TestServeUsesTheFeedMaxAge(t *testing.T) {
+	handler := reader{
+		client: getObjectFunc(func(context.Context, *s3.GetObjectInput) (*s3.GetObjectOutput, error) {
+			return &s3.GetObjectOutput{Body: io.NopCloser(strings.NewReader("{}"))}, nil
+		}),
+		maxAge:    time.Minute,
+		transform: func(data []byte) ([]byte, error) { return data, nil },
+	}
+	got := handler.serve(t.Context())
+	if got.Headers["Cache-Control"] != "public, max-age=60" {
+		t.Fatalf("unexpected cache header: %+v", got.Headers)
 	}
 }
 

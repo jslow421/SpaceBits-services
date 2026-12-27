@@ -18,6 +18,12 @@ For each new backend feature, [file a frontend implementation issue](AGENTS.md) 
 
 The active [Space Cloud sources](https://github.com/jslow421/spacecloud/tree/86737c32b97b97f08592c044b419d3633cd5a9a4) are incorporated here under the same MIT license. The Go CDK app in `spacecloud/infra` still owns **SpaceCloudStack**, including the shared bucket and launch writer. The TypeScript CDK app in `infra` still owns **SpaceRustStack**, including the API. The original stack and function names keep the deployed resources stable. See the [Go migration and rollback checklist](docs/plans/go-consolidation.md) before releasing the five ported functions.
 
+## API limits, caching and monitoring
+
+Each method allows 50 requests per second with a burst of 100, except `GET /iss`, which allows 5 with a burst of 20. Successful reader responses allow clients to cache them for five minutes (`/space-weather` for one). Error responses are not cached.
+
+A CloudWatch alarm fires when the API returns at least three 5XX responses in 15 minutes. An account-wide AWS Budgets cost budget of USD 20 a month emails the [alarm address](#alarm-email) when actual spend passes 80% and when forecast spend passes 100%. The budget exists only when an address is set.
+
 ## Local checks
 
 Use Go 1.26, Node.js 22, npm, Bash and jq. Go tests use recorded responses and require no AWS account or JPL access. Build the Lambda packages before synthesizing their stacks.
@@ -65,7 +71,7 @@ To retry a single stack, manually run **Backend deploy** on `main`, choose the s
 
 ### Alarm email
 
-Add the recipient as an **environment secret** named `ALERT_EMAIL` in `production`. Use a secret, not a variable, so GitHub masks the address in workflow logs. Each alarm emails it when it enters `ALARM`. After the first release with the secret, AWS sends a one-time confirmation email. Follow its link within 48 hours to start receiving alerts. Without the secret, no subscription is created, and removing it later keeps the existing subscription. The release check blocks changing the address once subscribed.
+Add the recipient as an **environment secret** named `ALERT_EMAIL` in `production`. Use a secret, not a variable, so GitHub masks the address in workflow logs. Each alarm emails it when it enters `ALARM`. The monthly budget emails it directly, without a confirmation step. After the first release with the secret, AWS sends a one-time confirmation email. Follow its link within 48 hours to start receiving alerts. Without the secret, no subscription is created, and removing it later keeps the existing subscription. The release check blocks changing the address once subscribed or once the budget exists. The CloudFormation deployment role needs permission to create and modify budgets.
 
 If the confirmation link expired (48 hours) or someone unsubscribed, use **Request confirmation** in the SNS console while the subscription is pending, or run `aws sns subscribe` with the same address on the alarm topic.
 

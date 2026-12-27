@@ -9,6 +9,9 @@ import (
 	"github.com/jslow421/SpaceBits-services/functions/internal/spaceweather"
 )
 
+// Space weather is collected every five minutes, so cache it more briefly.
+const maxAge = time.Minute
+
 func transform(data []byte, now time.Time) ([]byte, error) {
 	var snapshot spaceweather.Snapshot
 	if err := json.Unmarshal(data, &snapshot); err != nil {
@@ -25,7 +28,7 @@ func transform(data []byte, now time.Time) ([]byte, error) {
 }
 
 func main() {
-	feedreader.Start("", func(data []byte) ([]byte, error) {
+	feedreader.Start("", maxAge, func(data []byte) ([]byte, error) {
 		return transform(data, time.Now())
 	})
 }

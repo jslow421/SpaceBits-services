@@ -8,7 +8,7 @@ import (
 )
 
 func main() {
-	feedreader.Start("", func(data []byte) ([]byte, error) {
+	feedreader.Start("", feedreader.DefaultMaxAge, func(data []byte) ([]byte, error) {
 		return iss.Transform(data, time.Now())
 	})
 }

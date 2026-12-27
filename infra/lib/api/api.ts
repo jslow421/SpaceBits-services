@@ -15,8 +15,16 @@ export function createRestApi(stack: cdk.Stack): cdk.aws_apigateway.RestApi {
 			stageName: "prod",
 			cacheDataEncrypted: false,
 			throttlingBurstLimit: 100,
-			throttlingRateLimit: 1000,
+			throttlingRateLimit: 50,
 			loggingLevel: cdk.aws_apigateway.MethodLoggingLevel.INFO,
+			methodOptions: {
+				// A method entry does not inherit the stage defaults, so repeat the logging level.
+				"/iss/GET": {
+					throttlingBurstLimit: 20,
+					throttlingRateLimit: 5,
+					loggingLevel: cdk.aws_apigateway.MethodLoggingLevel.INFO,
+				},
+			},
 		},
 		domainName: {
 			domainName: "api.spacebits.net",
