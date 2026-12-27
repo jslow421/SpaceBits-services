@@ -1,3 +1,5 @@
+import { readFileSync } from "fs";
+import { join } from "path";
 import { App } from "aws-cdk-lib";
 import { Match, Template } from "aws-cdk-lib/assertions";
 import { SpaceRustStack } from "../lib/infra-stack";
@@ -148,6 +150,44 @@ test("monitors errors and missed invocations of the people collector", () => {
 		ComparisonOperator: "LessThanThreshold",
 		EvaluationPeriods: 2,
 		TreatMissingData: "breaching",
+	});
+});
+
+// SpaceCloudStack is a Go app, so read the launch collector's name from its source.
+const spaceCloudSource = readFileSync(join(__dirname, "../../spacecloud/infra/infra.go"), "utf8");
+const spaceCloudStackName = spaceCloudSource.match(/SpaceCloudInfraStack\(app, "([^"]+)"/)?.[1];
+const launchWriterSuffix = spaceCloudSource.match(/FunctionName:\s+jsii\.String\(\*stack\.StackName\(\) \+ "([^"]+)"\)/)?.[1];
+
+describe.each([
+	{ feed: "neo", functionName: { Ref: neoWriter }, period: 86400 },
+	{ feed: "upcomingLaunches", functionName: `${spaceCloudStackName}${launchWriterSuffix}`, period: 900 },
+])("/$feed collector alarms", ({ functionName, period }) => {
+	const metric = {
+		Namespace: "AWS/Lambda",
+		Dimensions: [{ Name: "FunctionName", Value: functionName }],
+		Period: period,
+		Statistic: "Sum",
+		Threshold: 1,
+	};
+
+	test("monitors errors", () => {
+		template.hasResourceProperties("AWS::CloudWatch::Alarm", {
+			...metric,
+			MetricName: "Errors",
+			ComparisonOperator: "GreaterThanOrEqualToThreshold",
+			EvaluationPeriods: 1,
+			TreatMissingData: "notBreaching",
+		});
+	});
+
+	test("monitors missed invocations", () => {
+		template.hasResourceProperties("AWS::CloudWatch::Alarm", {
+			...metric,
+			MetricName: "Invocations",
+			ComparisonOperator: "LessThanThreshold",
+			EvaluationPeriods: 2,
+			TreatMissingData: "breaching",
+		});
 	});
 });
 
