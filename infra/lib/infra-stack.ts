@@ -110,6 +110,49 @@ export class SpaceRustStack extends cdk.Stack {
 			treatMissingData: cdk.aws_cloudwatch.TreatMissingData.BREACHING,
 		});
 
+		const neoCollectionInterval = cdk.Duration.days(1);
+		new cdk.aws_cloudwatch.Alarm(this, "NeoCollectionErrors", {
+			alarmDescription: "The /neo collector failed. Check its logs.",
+			metric: nearEarthObjectsRetrievalFunction.metricErrors({ period: neoCollectionInterval, statistic: "Sum" }),
+			threshold: 1,
+			evaluationPeriods: 1,
+			treatMissingData: cdk.aws_cloudwatch.TreatMissingData.NOT_BREACHING,
+		});
+		new cdk.aws_cloudwatch.Alarm(this, "NeoMissedCollections", {
+			alarmDescription: "The /neo collector did not run for two collection periods.",
+			metric: nearEarthObjectsRetrievalFunction.metricInvocations({ period: neoCollectionInterval, statistic: "Sum" }),
+			comparisonOperator: cdk.aws_cloudwatch.ComparisonOperator.LESS_THAN_THRESHOLD,
+			threshold: 1,
+			evaluationPeriods: 2,
+			treatMissingData: cdk.aws_cloudwatch.TreatMissingData.BREACHING,
+		});
+
+		// SpaceCloudStack owns the launch collector, in the same account and region.
+		const launchCollectionInterval = cdk.Duration.minutes(15);
+		const launchCollectorMetric = (metricName: string) =>
+			new cdk.aws_cloudwatch.Metric({
+				namespace: "AWS/Lambda",
+				metricName,
+				dimensionsMap: { FunctionName: "SpaceCloudStack-GetLaunches" },
+				period: launchCollectionInterval,
+				statistic: "Sum",
+			});
+		new cdk.aws_cloudwatch.Alarm(this, "LaunchCollectionErrors", {
+			alarmDescription: "The /upcomingLaunches collector failed. Check its logs.",
+			metric: launchCollectorMetric("Errors"),
+			threshold: 1,
+			evaluationPeriods: 1,
+			treatMissingData: cdk.aws_cloudwatch.TreatMissingData.NOT_BREACHING,
+		});
+		new cdk.aws_cloudwatch.Alarm(this, "LaunchMissedCollections", {
+			alarmDescription: "The /upcomingLaunches collector did not run for two collection periods.",
+			metric: launchCollectorMetric("Invocations"),
+			comparisonOperator: cdk.aws_cloudwatch.ComparisonOperator.LESS_THAN_THRESHOLD,
+			threshold: 1,
+			evaluationPeriods: 2,
+			treatMissingData: cdk.aws_cloudwatch.TreatMissingData.BREACHING,
+		});
+
 		// Key for API usage plan
 		const apiKey = spaceBitsApi.addApiKey("SpaceBitsApiKey");
 		spaceBitsApiUsagePlan.addApiKey(apiKey);
