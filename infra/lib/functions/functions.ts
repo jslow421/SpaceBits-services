@@ -101,7 +101,7 @@ function createGoLambda(stack: cdk.Stack, bucket: IBucket, props: GoLambdaProps)
 		handler: "bootstrap",
 		architecture: lambda.Architecture.ARM_64,
 		role,
-		logRetention: cdk.aws_logs.RetentionDays.ONE_DAY,
+		logRetention: cdk.aws_logs.RetentionDays.ONE_WEEK,
 		environment,
 		description: props.description,
 	});

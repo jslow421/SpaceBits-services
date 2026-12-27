@@ -182,6 +182,14 @@ test("budgets USD 20 a month and emails only when an address is supplied", () =>
 	});
 });
 
+test("keeps the older functions' logs for a week", () => {
+	const retention = Object.values(template.findResources("Custom::LogRetention"));
+	expect(retention).toHaveLength(migratedFunctions.length);
+	for (const { Properties } of retention) {
+		expect(Properties.RetentionInDays).toBe(7);
+	}
+});
+
 test("monitors errors and missed invocations of the people collector", () => {
 	const metric = {
 		Namespace: "AWS/Lambda",
