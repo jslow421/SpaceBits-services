@@ -373,10 +373,10 @@ test("scopes the collector and reader to their own S3 snapshot", () => {
 });
 
 describe.each([
-	{ path: "iss", schedule: "rate(1 hour)", period: 3600 },
-	{ path: "space-weather", schedule: "rate(5 minutes)", period: 300 },
-	{ path: "launch-results", schedule: "rate(1 hour)", period: 3600 },
-])("/$path", ({ path, schedule, period }) => {
+	{ path: "iss", schedule: "rate(1 hour)", period: 3600, retries: 0, eventAge: 60 },
+	{ path: "space-weather", schedule: "rate(5 minutes)", period: 300, retries: 0, eventAge: 60 },
+	{ path: "launch-results", schedule: "cron(15 * * * ? *)", period: 3600, retries: 2, eventAge: 600 },
+])("/$path", ({ path, schedule, period, retries, eventAge }) => {
 	const snapshotKey = `${path}.json`;
 	const functionProperties = {
 		Architectures: ["arm64"],
@@ -418,7 +418,7 @@ describe.each([
 		});
 	});
 
-	test("runs the collector with bounded retries and monitors errors and missed invocations", () => {
+	test("runs the collector with bounded retries and monitors failures and missed invocations", () => {
 		template.hasResourceProperties("AWS::Events::Rule", {
 			ScheduleExpression: schedule,
 			State: "ENABLED",
@@ -430,8 +430,8 @@ describe.each([
 		});
 		template.hasResourceProperties("AWS::Lambda::EventInvokeConfig", {
 			FunctionName: { Ref: collectorId },
-			MaximumEventAgeInSeconds: 60,
-			MaximumRetryAttempts: 0,
+			MaximumEventAgeInSeconds: eventAge,
+			MaximumRetryAttempts: retries,
 		});
 		const metric = {
 			Namespace: "AWS/Lambda",
@@ -440,13 +440,15 @@ describe.each([
 			Statistic: "Sum",
 			Threshold: 1,
 		};
-		template.hasResourceProperties("AWS::CloudWatch::Alarm", {
-			...metric,
-			MetricName: "Errors",
-			ComparisonOperator: "GreaterThanOrEqualToThreshold",
-			EvaluationPeriods: 1,
-			TreatMissingData: "notBreaching",
-		});
+		if (retries === 0) {
+			template.hasResourceProperties("AWS::CloudWatch::Alarm", {
+				...metric,
+				MetricName: "Errors",
+				ComparisonOperator: "GreaterThanOrEqualToThreshold",
+				EvaluationPeriods: 1,
+				TreatMissingData: "notBreaching",
+			});
+		}
 		template.hasResourceProperties("AWS::CloudWatch::Alarm", {
 			...metric,
 			MetricName: "Invocations",
@@ -455,6 +457,30 @@ describe.each([
 			TreatMissingData: "breaching",
 		});
 	});
+
+	if (retries > 0) {
+		test("alarms only after two runs in a row fail every attempt", () => {
+			// The logical ID is unchanged, so the deployed alarm updates in place.
+			const alarm = template.toJSON().Resources.LaunchResultsCollectionErrors3D49E3A9;
+			expect(alarm.Properties).toMatchObject({
+				Namespace: "AWS/Lambda",
+				MetricName: "AsyncEventsDropped",
+				Dimensions: [{ Name: "FunctionName", Value: { Ref: collectorId } }],
+				Statistic: "Sum",
+				Period: period,
+				ComparisonOperator: "GreaterThanOrEqualToThreshold",
+				Threshold: 1,
+				EvaluationPeriods: 2,
+				EvaluationWindow: { WallClockWindow: {} },
+				TreatMissingData: "notBreaching",
+			});
+			expect(alarm.Properties.DatapointsToAlarm).toBeUndefined();
+			const errorAlarms = template.findResources("AWS::CloudWatch::Alarm", {
+				Properties: { MetricName: "Errors", Dimensions: [{ Name: "FunctionName", Value: { Ref: collectorId } }] },
+			});
+			expect(errorAlarms).toEqual({});
+		});
+	}
 
 	test("limits both roles to the feed's snapshot and only the collector can write", () => {
 		const resources = template.toJSON().Resources;
