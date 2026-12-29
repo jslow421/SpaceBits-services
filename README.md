@@ -22,6 +22,8 @@ The active [Space Cloud sources](https://github.com/jslow421/spacecloud/tree/867
 
 Each method allows 50 requests per second with a burst of 100, except `GET /iss`, which allows 5 with a burst of 20. `GET /neo` is also limited by its API key usage plan. Successful reader responses allow clients to cache them for five minutes (`/space-weather` for one). Error responses are not cached.
 
+`/upcomingLaunches` includes `collected_at` (RFC 3339, UTC) when known. It is when the data was last fetched, not when the provider last changed it. Serving data more than an hour old raises the `LaunchDataStale` alarm, which can only fire while the API is being read.
+
 A CloudWatch alarm fires when the API returns at least three 5XX responses in 15 minutes. An account-wide AWS Budgets cost budget of USD 20 a month emails the [alarm address](#alarm-email) when actual spend passes 80% and when forecast spend passes 100%. The budget exists only when an address is set.
 
 ## Local checks

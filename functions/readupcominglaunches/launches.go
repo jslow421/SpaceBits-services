@@ -106,7 +106,9 @@ type tag struct {
 	Text *string `json:"text"`
 }
 
-func transform(data []byte) ([]byte, error) {
+// transform validates the stored snapshot and encodes the response. An empty
+// collectedAt is left out of the response.
+func transform(data []byte, collectedAt string) ([]byte, error) {
 	var snapshot launches
 	if err := json.Unmarshal(data, &snapshot); err != nil {
 		return nil, fmt.Errorf("decode launches: %w", err)
@@ -121,9 +123,10 @@ func transform(data []byte) ([]byte, error) {
 		}
 	}
 	return json.Marshal(struct {
-		Launches launches `json:"launches"`
-		Date     string   `json:"date"`
-	}{Launches: snapshot, Date: "Coming soon"})
+		Launches    launches `json:"launches"`
+		Date        string   `json:"date"`
+		CollectedAt string   `json:"collected_at,omitempty"`
+	}{Launches: snapshot, Date: "Coming soon", CollectedAt: collectedAt})
 }
 
 func (l launch) validate() error {

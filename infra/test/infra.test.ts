@@ -244,6 +244,21 @@ describe.each([
 	});
 });
 
+test("alarms when the API serves stale launch data", () => {
+	template.hasResourceProperties("AWS::CloudWatch::Alarm", {
+		Namespace: "SpaceBits",
+		MetricName: "StaleLaunchSnapshotReads",
+		Dimensions: Match.absent(),
+		Statistic: "Sum",
+		Period: 3600,
+		EvaluationPeriods: 6,
+		DatapointsToAlarm: 1,
+		Threshold: 1,
+		ComparisonOperator: "GreaterThanOrEqualToThreshold",
+		TreatMissingData: "notBreaching",
+	});
+});
+
 test("sends every alarm to one shared, unencrypted topic", () => {
 	const topics = Object.entries(template.findResources("AWS::SNS::Topic"));
 	expect(topics).toHaveLength(1);

@@ -47,12 +47,12 @@ func TestServeReturnsTransformedSnapshotWithCORS(t *testing.T) {
 				}),
 				bucket: "test-bucket", key: "people.json", allowHeaders: allowHeaders,
 				maxAge: DefaultMaxAge,
-				transform: func(data []byte) ([]byte, error) {
+				transform: ignoreLastModified(func(data []byte) ([]byte, error) {
 					if string(data) != snapshot {
 						t.Fatalf("unexpected snapshot: %s", data)
 					}
 					return []byte(response), nil
-				},
+				}),
 			}
 			got := handler.serve(context.Background())
 			if got.StatusCode != http.StatusOK || got.Body != response ||
@@ -79,11 +79,30 @@ func TestServeUsesTheFeedMaxAge(t *testing.T) {
 			return &s3.GetObjectOutput{Body: io.NopCloser(strings.NewReader("{}"))}, nil
 		}),
 		maxAge:    time.Minute,
-		transform: func(data []byte) ([]byte, error) { return data, nil },
+		transform: ignoreLastModified(func(data []byte) ([]byte, error) { return data, nil }),
 	}
 	got := handler.serve(t.Context())
 	if got.Headers["Cache-Control"] != "public, max-age=60" {
 		t.Fatalf("unexpected cache header: %+v", got.Headers)
+	}
+}
+
+func TestServePassesTheObjectLastModifiedToTheTransform(t *testing.T) {
+	written := time.Date(2026, 12, 29, 16, 30, 12, 0, time.UTC)
+	for _, lastModified := range []*time.Time{&written, nil} {
+		var got *time.Time
+		handler := reader{
+			client: getObjectFunc(func(context.Context, *s3.GetObjectInput) (*s3.GetObjectOutput, error) {
+				return &s3.GetObjectOutput{Body: io.NopCloser(strings.NewReader("{}")), LastModified: lastModified}, nil
+			}),
+			transform: func(data []byte, modified *time.Time) ([]byte, error) {
+				got = modified
+				return data, nil
+			},
+		}
+		if response := handler.serve(t.Context()); response.StatusCode != http.StatusOK || got != lastModified {
+			t.Fatalf("got HTTP %d and last modified %v, want %v", response.StatusCode, got, lastModified)
+		}
 	}
 }
 
@@ -101,12 +120,12 @@ func TestServeAcceptsSnapshotAtSharedLimit(t *testing.T) {
 		client: getObjectFunc(func(context.Context, *s3.GetObjectInput) (*s3.GetObjectOutput, error) {
 			return &s3.GetObjectOutput{Body: io.NopCloser(strings.NewReader(source))}, nil
 		}),
-		transform: func(data []byte) ([]byte, error) {
+		transform: ignoreLastModified(func(data []byte) ([]byte, error) {
 			if string(data) != source {
 				t.Fatalf("snapshot changed during read: got %d bytes, want %d", len(data), len(source))
 			}
 			return data, nil
-		},
+		}),
 	}
 	got := handler.serve(t.Context())
 	if got.StatusCode != http.StatusOK || got.Body != source {
@@ -140,12 +159,12 @@ func TestServeReturnsRetryable503WhenFeedUnavailable(t *testing.T) {
 					return &s3.GetObjectOutput{Body: body}, nil
 				}),
 				allowHeaders: "*",
-				transform: func([]byte) ([]byte, error) {
+				transform: ignoreLastModified(func([]byte) ([]byte, error) {
 					if tc.result == "" && tc.parseErr == nil {
 						t.Fatal("transform called after an S3 read failure")
 					}
 					return []byte(tc.result), tc.parseErr
-				},
+				}),
 			}
 			got := handler.serve(context.Background())
 			if got.StatusCode != http.StatusServiceUnavailable ||
