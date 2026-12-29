@@ -101,14 +101,6 @@ export class SpaceRustStack extends cdk.Stack {
 			evaluationPeriods: 1,
 			treatMissingData: cdk.aws_cloudwatch.TreatMissingData.NOT_BREACHING,
 		});
-		new cdk.aws_cloudwatch.Alarm(this, "PeopleMissedCollections", {
-			alarmDescription: "The /people collector did not run for two collection periods.",
-			metric: getAndStorePeopleInSpaceFunction.metricInvocations({ period: peopleCollectionInterval, statistic: "Sum" }),
-			comparisonOperator: cdk.aws_cloudwatch.ComparisonOperator.LESS_THAN_THRESHOLD,
-			threshold: 1,
-			evaluationPeriods: 2,
-			treatMissingData: cdk.aws_cloudwatch.TreatMissingData.BREACHING,
-		});
 
 		const neoCollectionInterval = cdk.Duration.days(1);
 		new cdk.aws_cloudwatch.Alarm(this, "NeoCollectionErrors", {
@@ -117,14 +109,6 @@ export class SpaceRustStack extends cdk.Stack {
 			threshold: 1,
 			evaluationPeriods: 1,
 			treatMissingData: cdk.aws_cloudwatch.TreatMissingData.NOT_BREACHING,
-		});
-		new cdk.aws_cloudwatch.Alarm(this, "NeoMissedCollections", {
-			alarmDescription: "The /neo collector did not run for two collection periods.",
-			metric: nearEarthObjectsRetrievalFunction.metricInvocations({ period: neoCollectionInterval, statistic: "Sum" }),
-			comparisonOperator: cdk.aws_cloudwatch.ComparisonOperator.LESS_THAN_THRESHOLD,
-			threshold: 1,
-			evaluationPeriods: 2,
-			treatMissingData: cdk.aws_cloudwatch.TreatMissingData.BREACHING,
 		});
 
 		// SpaceCloudStack owns the launch collector, in the same account and region.

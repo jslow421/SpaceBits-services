@@ -52,6 +52,7 @@ case "$2" in
       replace) change='{"Action":"Modify","ResourceType":"AWS::S3::Bucket","Replacement":"Conditional"}' ;;
       remove) change='{"Action":"Remove","ResourceType":"AWS::IAM::Role"}' ;;
       rotate) change='{"Action":"Remove","ResourceType":"AWS::ApiGateway::Deployment"}' ;;
+      remove_alarm) change='{"Action":"Remove","ResourceType":"AWS::CloudWatch::Alarm","LogicalResourceId":"PeopleMissedCollectionsE48E9C15"}' ;;
       *) change='{"Action":"Modify","ResourceType":"AWS::Lambda::Function","Replacement":"False"}' ;;
     esac
     printf '{"Status":"CREATE_COMPLETE","ExecutionStatus":"AVAILABLE","Changes":[{"ResourceChange":%s}]}\n' "$change"
@@ -140,6 +141,30 @@ for SCENARIO in no_changes no_updates; do
 done
 for SCENARIO in replace remove failed; do
   check 1 0
+done
+
+# Missed-collection alarms can be removed. No other alarm can, and their removal
+# must not let any other change through.
+export SCENARIO=remove_alarm
+check 0 1
+alarm='{"Action":"Remove","ResourceType":"AWS::CloudWatch::Alarm","LogicalResourceId":"PeopleMissedCollectionsE48E9C15"}'
+export SCENARIO=fixture CHANGE_FIXTURE="$sandbox/alarm-removal.json"
+for other in \
+  '{"Action":"Remove","ResourceType":"AWS::CloudWatch::Alarm","LogicalResourceId":"PeopleCollectionErrors14DC4DBE"}' \
+  '{"Action":"Remove","ResourceType":"AWS::CloudWatch::Alarm","LogicalResourceId":"ApiServerErrorsDFE5B564"}' \
+  '{"Action":"Remove","ResourceType":"AWS::CloudWatch::Alarm"}' \
+  '{"Action":"Remove","ResourceType":"AWS::IAM::Role","LogicalResourceId":"MissedCollectionsRole"}' \
+  '{"Action":"Remove","ResourceType":"AWS::CloudWatch::CompositeAlarm","LogicalResourceId":"MissedCollectionsComposite"}' \
+  '{"Action":"Modify","ResourceType":"AWS::S3::Bucket","Replacement":"Conditional"}' \
+  '{"Action":"Modify","ResourceType":"AWS::CloudWatch::Alarm","LogicalResourceId":"PeopleMissedCollectionsE48E9C15","Replacement":"True"}'; do
+  # Each change blocks on its own and alongside an allowed alarm removal.
+  for allowed in '' "$alarm"; do
+    jq -n --argjson other "$other" --argjson allowed "${allowed:-null}" '
+      {Status: "CREATE_COMPLETE", ExecutionStatus: "AVAILABLE",
+        Changes: [$allowed, $other | values | {ResourceChange: .}]}
+    ' > "$CHANGE_FIXTURE"
+    check 1 0
+  done
 done
 
 # Reproduce the dependency-only changes from the release previews without

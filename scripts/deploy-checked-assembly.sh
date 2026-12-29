@@ -89,8 +89,9 @@ fi
 
 jq -r '.Changes[]?.ResourceChange | [.Action, .LogicalResourceId, .ResourceType, (.Replacement // "-")] | @tsv' <<<"$changes"
 # Route changes rotate the REST API deployment while retaining the stage and
-# public endpoint. The other exceptions cover CDK metadata and ARN references
-# to resources updated in place in this change set.
+# public endpoint. Missed-collection alarms, matched by logical ID, can be
+# removed. The other exceptions cover CDK metadata and ARN references to
+# resources updated in place in this change set.
 if ! jq -e --slurpfile template "$assembly/$STACK.template.json" '
   def metadata_refresh($resource):
     $resource.LogicalResourceId == "CDKMetadata"
@@ -143,6 +144,8 @@ if ! jq -e --slurpfile template "$assembly/$STACK.template.json" '
   and ([.Changes[].ResourceChange] as $resources
     | all($resources[]; . as $r |
       $r.ResourceType == "AWS::ApiGateway::Deployment"
+      or ($r.Action == "Remove" and $r.ResourceType == "AWS::CloudWatch::Alarm"
+        and (($r.LogicalResourceId // "") | contains("MissedCollections")))
       or $r.Action == "Add"
       or ($r.Action == "Modify" and $r.Replacement == "False")
       or ($r.Action == "Modify" and $r.Replacement == "Conditional"

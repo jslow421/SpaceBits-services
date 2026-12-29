@@ -119,12 +119,4 @@ function addSnapshotFeed(stack: Stack, bucket: s3.IBucket, api: apigateway.RestA
 		threshold: 1,
 		treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING,
 	});
-	new cloudwatch.Alarm(stack, `${id}MissedCollections`, {
-		alarmDescription: `The /${path} collector did not run for two collection periods.`,
-		metric: collector.metricInvocations({ period: interval, statistic: "Sum" }),
-		comparisonOperator: cloudwatch.ComparisonOperator.LESS_THAN_THRESHOLD,
-		threshold: 1,
-		evaluationPeriods: 2,
-		treatMissingData: cloudwatch.TreatMissingData.BREACHING,
-	});
 }

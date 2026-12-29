@@ -22,7 +22,9 @@ The active [Space Cloud sources](https://github.com/jslow421/spacecloud/tree/867
 
 Each method allows 50 requests per second with a burst of 100, except `GET /iss`, which allows 5 with a burst of 20. `GET /neo` is also limited by its API key usage plan. Successful reader responses allow clients to cache them for five minutes (`/space-weather` for one). Error responses are not cached.
 
-A CloudWatch alarm fires when the API returns at least three 5XX responses in 15 minutes. An account-wide AWS Budgets cost budget of USD 20 a month emails the [alarm address](#alarm-email) when actual spend passes 80% and when forecast spend passes 100%. The budget exists only when an address is set.
+SpaceRustStack defines nine CloudWatch alarms: one for failures of each of the seven collectors, one for missed runs of the launch collector and one for the API. The CloudWatch free tier covers 10 alarm metrics across the account. Of the collectors, only the launch one alarms if it stops running.
+
+The API alarm fires when the API returns at least three 5XX responses in 15 minutes. An account-wide AWS Budgets cost budget of USD 20 a month emails the [alarm address](#alarm-email) when actual spend passes 80% and when forecast spend passes 100%. The budget exists only when an address is set.
 
 ## Local checks
 
@@ -38,7 +40,7 @@ bash scripts/test-deploy-checked-assembly.sh infra/cdk.out spacecloud/infra/cdk.
 
 The Go build emits fourteen static Linux ARM64 `bootstrap` binaries. The launch collector goes to `spacecloud/out/collect_launches`. The thirteen API stack functions go to `functions/out`. The NEO collector keeps its historical output directory `readnearearthobjects`.
 
-The people collector combines current human spaceflight and expedition data from [Launch Library 2 by The Space Devs](https://thespacedevs.com/llapi). Each person in `/people` has a `name` and `craft`, plus these fields when known: `agency`, `nationality`, `days_in_space` (whole days across all flights as of `update_time`) and `launched_at` (RFC 3339 launch time of the current flight). CloudWatch alarms cover people, NEO and launch collector errors and missed invocations. The launch alarms live in SpaceRustStack and refer to the launch function by name. Every alarm in SpaceRustStack sends an [email notification](#alarm-email). The NEO collector uses [NASA NeoWs](https://api.nasa.gov/) with the encrypted SSM parameter named by `KEY_LOCATION`. The three migrated readers return a retryable 503 if a snapshot is missing or invalid.
+The people collector combines current human spaceflight and expedition data from [Launch Library 2 by The Space Devs](https://thespacedevs.com/llapi). Each person in `/people` has a `name` and `craft`, plus these fields when known: `agency`, `nationality`, `days_in_space` (whole days across all flights as of `update_time`) and `launched_at` (RFC 3339 launch time of the current flight). CloudWatch alarms cover people, NEO and launch collector errors, and missed launch collector invocations. The launch alarms live in SpaceRustStack and refer to the launch function by name. Every alarm in SpaceRustStack sends an [email notification](#alarm-email). The NEO collector uses [NASA NeoWs](https://api.nasa.gov/) with the encrypted SSM parameter named by `KEY_LOCATION`. The three migrated readers return a retryable 503 if a snapshot is missing or invalid.
 
 ## GitHub Actions
 
@@ -50,7 +52,7 @@ Open the **Backend deploy** run in GitHub Actions and review the pending `produc
 
 Automatic releases and manual retries share one production queue. Each stack update checks that the build still matches `main`. An update in progress can finish if `main` advances. A failed first stack or a stale commit stops the second update. A failure in the second stack leaves the completed first stack in place.
 
-The [release script](scripts/deploy-checked-assembly.sh) blocks removals and replacements except for API Gateway deployment rotation. CloudFormation can also flag a resource for conditional replacement when a dependency changes. The script permits CDK analytics metadata updates and narrowly scoped ARN references in log retention and Lambda permissions when the referenced function or event rule updates in place. Other conditional replacements stop the release for investigation. The workflow executes the inspected change set by ARN and waits for the stack update.
+The [release script](scripts/deploy-checked-assembly.sh) blocks removals and replacements except for API Gateway deployment rotation and removal of CloudWatch alarms with `MissedCollections` in their logical ID. CloudFormation can also flag a resource for conditional replacement when a dependency changes. The script permits CDK analytics metadata updates and narrowly scoped ARN references in log retention and Lambda permissions when the referenced function or event rule updates in place. Other conditional replacements stop the release for investigation. The workflow executes the inspected change set by ARN and waits for the stack update.
 
 ### One-time production setup
 
@@ -79,6 +81,6 @@ Alarms already in `ALARM` send nothing until they change state.
 
 ## Explorer operations
 
-The collector requests Voyager 1, Voyager 2 and New Horizons in sequence at 00:15 UTC for that day's midnight epoch. Only the verified JPL Horizons API v1.2 format is accepted. The collector publishes `deep-space.json` with conditional writes and keeps previously valid values if an individual request fails. A partial refresh reports a Lambda error after saving the successful estimates. Check the collector error and missed-invocation alarms and inspect logs before retrying. For a malformed stored object, restore the last validated snapshot before resuming.
+The collector requests Voyager 1, Voyager 2 and New Horizons in sequence at 00:15 UTC for that day's midnight epoch. Only the verified JPL Horizons API v1.2 format is accepted. The collector publishes `deep-space.json` with conditional writes and keeps previously valid values if an individual request fails. A partial refresh reports a Lambda error after saving the successful estimates. Check the collector error alarm and inspect logs before retrying. For a malformed stored object, restore the last validated snapshot before resuming.
 
 The reader returns 503 and a retry interval before the first valid snapshot or if storage fails. A 200 response may contain older timestamps or a null estimate. Follow the [API contract and freshness rules](docs/plans/deep-space-explorer.md#when-data-is-missing) when consuming the data.

@@ -71,14 +71,4 @@ export function addDeepSpaceFeed(stack: Stack, bucket: s3.IBucket, api: apigatew
 		evaluationPeriods: 1,
 		treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING,
 	});
-	const missedCollections = new cloudwatch.Alarm(stack, "DeepSpaceMissedCollections", {
-		alarmDescription: "The Deep Space collector did not run for two daily periods.",
-		metric: collector.metricInvocations({ period: Duration.days(1), statistic: "Sum" }),
-		comparisonOperator: cloudwatch.ComparisonOperator.LESS_THAN_THRESHOLD,
-		threshold: 1,
-		evaluationPeriods: 2,
-		treatMissingData: cloudwatch.TreatMissingData.BREACHING,
-	});
-	(missedCollections.node.defaultChild as cloudwatch.CfnAlarm).treatMissingData =
-		Fn.conditionIf(collectionEnabled.logicalId, "breaching", "notBreaching").toString();
 }

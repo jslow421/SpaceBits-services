@@ -182,27 +182,22 @@ test("budgets USD 20 a month and emails only when an address is supplied", () =>
 	});
 });
 
-test("monitors errors and missed invocations of the people collector", () => {
-	const metric = {
+// The CloudWatch free tier covers 10 alarm metrics. Each alarm here watches one.
+test("defines exactly nine alarms", () => {
+	template.resourceCountIs("AWS::CloudWatch::Alarm", 9);
+});
+
+test("monitors errors of the people collector", () => {
+	template.hasResourceProperties("AWS::CloudWatch::Alarm", {
 		Namespace: "AWS/Lambda",
 		Dimensions: [{ Name: "FunctionName", Value: { Ref: peopleWriter } }],
 		Period: 7200,
 		Statistic: "Sum",
 		Threshold: 1,
-	};
-	template.hasResourceProperties("AWS::CloudWatch::Alarm", {
-		...metric,
 		MetricName: "Errors",
 		ComparisonOperator: "GreaterThanOrEqualToThreshold",
 		EvaluationPeriods: 1,
 		TreatMissingData: "notBreaching",
-	});
-	template.hasResourceProperties("AWS::CloudWatch::Alarm", {
-		...metric,
-		MetricName: "Invocations",
-		ComparisonOperator: "LessThanThreshold",
-		EvaluationPeriods: 2,
-		TreatMissingData: "breaching",
 	});
 });
 
@@ -215,32 +210,33 @@ describe.each([
 	{ feed: "neo", functionName: { Ref: neoWriter }, period: 86400 },
 	{ feed: "upcomingLaunches", functionName: `${spaceCloudStackName}${launchWriterSuffix}`, period: 900 },
 ])("/$feed collector alarms", ({ functionName, period }) => {
-	const metric = {
-		Namespace: "AWS/Lambda",
-		Dimensions: [{ Name: "FunctionName", Value: functionName }],
-		Period: period,
-		Statistic: "Sum",
-		Threshold: 1,
-	};
-
 	test("monitors errors", () => {
 		template.hasResourceProperties("AWS::CloudWatch::Alarm", {
-			...metric,
+			Namespace: "AWS/Lambda",
+			Dimensions: [{ Name: "FunctionName", Value: functionName }],
+			Period: period,
+			Statistic: "Sum",
+			Threshold: 1,
 			MetricName: "Errors",
 			ComparisonOperator: "GreaterThanOrEqualToThreshold",
 			EvaluationPeriods: 1,
 			TreatMissingData: "notBreaching",
 		});
 	});
+});
 
-	test("monitors missed invocations", () => {
-		template.hasResourceProperties("AWS::CloudWatch::Alarm", {
-			...metric,
-			MetricName: "Invocations",
-			ComparisonOperator: "LessThanThreshold",
-			EvaluationPeriods: 2,
-			TreatMissingData: "breaching",
-		});
+// The /upcomingLaunches response has no collection timestamp to show a stopped collector.
+test("monitors missed invocations of the launch collector", () => {
+	template.hasResourceProperties("AWS::CloudWatch::Alarm", {
+		Namespace: "AWS/Lambda",
+		Dimensions: [{ Name: "FunctionName", Value: `${spaceCloudStackName}${launchWriterSuffix}` }],
+		Period: 900,
+		Statistic: "Sum",
+		Threshold: 1,
+		MetricName: "Invocations",
+		ComparisonOperator: "LessThanThreshold",
+		EvaluationPeriods: 2,
+		TreatMissingData: "breaching",
 	});
 });
 
@@ -346,13 +342,6 @@ test("serializes collection and keeps the UTC schedule disabled without contact 
 		MaximumEventAgeInSeconds: 600,
 		MaximumRetryAttempts: 0,
 	});
-	template.hasResource("AWS::CloudWatch::Alarm", {
-		Condition: Match.absent(),
-		Properties: {
-			MetricName: "Invocations",
-			TreatMissingData: { "Fn::If": ["DeepSpaceCollectionEnabled", "breaching", "notBreaching"] },
-		},
-	});
 });
 
 test("scopes the collector and reader to their own S3 snapshot", () => {
@@ -418,7 +407,7 @@ describe.each([
 		});
 	});
 
-	test("runs the collector with bounded retries and monitors failures and missed invocations", () => {
+	test("runs the collector with bounded retries and monitors failures", () => {
 		template.hasResourceProperties("AWS::Events::Rule", {
 			ScheduleExpression: schedule,
 			State: "ENABLED",
@@ -433,29 +422,19 @@ describe.each([
 			MaximumEventAgeInSeconds: eventAge,
 			MaximumRetryAttempts: retries,
 		});
-		const metric = {
-			Namespace: "AWS/Lambda",
-			Dimensions: [{ Name: "FunctionName", Value: { Ref: collectorId } }],
-			Period: period,
-			Statistic: "Sum",
-			Threshold: 1,
-		};
 		if (retries === 0) {
 			template.hasResourceProperties("AWS::CloudWatch::Alarm", {
-				...metric,
+				Namespace: "AWS/Lambda",
+				Dimensions: [{ Name: "FunctionName", Value: { Ref: collectorId } }],
+				Period: period,
+				Statistic: "Sum",
+				Threshold: 1,
 				MetricName: "Errors",
 				ComparisonOperator: "GreaterThanOrEqualToThreshold",
 				EvaluationPeriods: 1,
 				TreatMissingData: "notBreaching",
 			});
 		}
-		template.hasResourceProperties("AWS::CloudWatch::Alarm", {
-			...metric,
-			MetricName: "Invocations",
-			ComparisonOperator: "LessThanThreshold",
-			EvaluationPeriods: 2,
-			TreatMissingData: "breaching",
-		});
 	});
 
 	if (retries > 0) {
