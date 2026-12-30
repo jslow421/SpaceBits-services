@@ -1,6 +1,7 @@
 import { readFileSync } from "fs";
 import { join } from "path";
 import { App } from "aws-cdk-lib";
+import { Deployment } from "aws-cdk-lib/aws-apigateway";
 import { Match, Template } from "aws-cdk-lib/assertions";
 import { SpaceRustStack } from "../lib/infra-stack";
 
@@ -131,10 +132,14 @@ test("preserves the existing custom domain, stage, routes and authentication", (
 
 test("compresses responses of at least 1 KiB and redeploys the API to apply it", () => {
 	template.hasResourceProperties("AWS::ApiGateway::RestApi", { MinimumCompressionSize: 1024 });
-	// The deployment ID that production ran before compression was enabled.
-	const deployments = Object.keys(template.findResources("AWS::ApiGateway::Deployment"));
-	expect(deployments).toHaveLength(1);
-	expect(deployments[0]).not.toBe("SpaceBitsApiDeploymentA67DE2906e37d6649a0f21eb6ce6802f14206e3a");
+	// Routes change the deployment ID too, so check that compression itself is part of it.
+	const addToLogicalId = jest.spyOn(Deployment.prototype, "addToLogicalId");
+	try {
+		new SpaceRustStack(new App(), "SpaceRustStack");
+		expect(addToLogicalId).toHaveBeenCalledWith({ minCompressionSize: 1024 });
+	} finally {
+		addToLogicalId.mockRestore();
+	}
 });
 
 test("throttles /iss more tightly and keeps its execution logging", () => {
