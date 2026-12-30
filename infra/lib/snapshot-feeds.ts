@@ -45,6 +45,13 @@ export function addSnapshotFeeds(stack: Stack, bucket: s3.IBucket, api: apigatew
 		// Leaves time for the retries to finish within the same clock hour.
 		retryingRunMinute: 15,
 	});
+	addSnapshotFeed(stack, bucket, api, {
+		id: "LaunchSchedule",
+		path: "upcoming-launches",
+		collectorAsset: "collectlaunchschedule",
+		readerAsset: "readlaunchschedule",
+		interval: Duration.minutes(15),
+	});
 }
 
 function addSnapshotFeed(stack: Stack, bucket: s3.IBucket, api: apigateway.RestApi, props: SnapshotFeedProps): void {

@@ -10,7 +10,7 @@ An hourly Go collector makes one request per attempt to [Launch Library 2 by The
 https://ll.thespacedevs.com/2.3.0/launches/previous/?format=json&limit=20&mode=normal
 ```
 
-Keyless access is limited to 15 requests per hour per IP address. The people collector draws on the same allowance.
+Keyless access is limited to 15 requests per hour per IP address. The people and [upcoming launches](upcoming-launches.md) collectors draw on the same allowance.
 
 ## API contract
 

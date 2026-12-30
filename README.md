@@ -4,7 +4,8 @@ Scheduled AWS Lambda functions write JSON snapshots to S3. API Gateway readers s
 
 | Feed | GET route | Writer | Reader |
 |---|---|---|---|
-| Upcoming launches | `/upcomingLaunches` | Go | Go |
+| Upcoming launches (RocketLaunch.Live) | `/upcomingLaunches` | Go | Go |
+| [Upcoming launches (Launch Library 2)](docs/plans/upcoming-launches.md) | `/upcoming-launches` | Go | Go |
 | Near-Earth objects | `/neo` (API key) | Go | Go |
 | People in space | `/people` | Go | Go |
 | [Deep Space Explorer](docs/plans/deep-space-explorer.md) | `/deep-space` | Go | Go |
@@ -38,7 +39,7 @@ make -C functions go
 bash scripts/test-deploy-checked-assembly.sh infra/cdk.out spacecloud/infra/cdk.out
 ```
 
-The Go build emits fourteen static Linux ARM64 `bootstrap` binaries. The launch collector goes to `spacecloud/out/collect_launches`. The thirteen API stack functions go to `functions/out`. The NEO collector keeps its historical output directory `readnearearthobjects`.
+The Go build emits sixteen static Linux ARM64 `bootstrap` binaries. The RocketLaunch.Live collector goes to `spacecloud/out/collect_launches`. The fifteen API stack functions, including both Launch Library 2 schedule functions, go to `functions/out`. The NEO collector keeps its historical output directory `readnearearthobjects`.
 
 The people collector combines current human spaceflight and expedition data from [Launch Library 2 by The Space Devs](https://thespacedevs.com/llapi). Each person in `/people` has a `name` and `craft`, plus these fields when known: `agency`, `nationality`, `days_in_space` (whole days across all flights as of `update_time`) and `launched_at` (RFC 3339 launch time of the current flight). CloudWatch alarms cover people, NEO and launch collector errors and missed invocations. The launch alarms live in SpaceRustStack and refer to the launch function by name. Every alarm in SpaceRustStack sends an [email notification](#alarm-email). The NEO collector uses [NASA NeoWs](https://api.nasa.gov/) with the encrypted SSM parameter named by `KEY_LOCATION`. The three migrated readers return a retryable 503 if a snapshot is missing or invalid.
 
