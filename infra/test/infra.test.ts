@@ -391,6 +391,7 @@ describe.each([
 	{ path: "iss", schedule: "rate(1 hour)", period: 3600, retries: 0, eventAge: 60 },
 	{ path: "space-weather", schedule: "rate(5 minutes)", period: 300, retries: 0, eventAge: 60 },
 	{ path: "launch-results", schedule: "cron(15 * * * ? *)", period: 3600, retries: 2, eventAge: 600 },
+	{ path: "upcoming-launches", schedule: "rate(15 minutes)", period: 900, retries: 0, eventAge: 60 },
 ])("/$path", ({ path, schedule, period, retries, eventAge }) => {
 	const snapshotKey = `${path}.json`;
 	const functionProperties = {
