@@ -30,7 +30,13 @@ type reader struct {
 	key          string
 	allowHeaders string
 	maxAge       time.Duration
-	transform    func([]byte) ([]byte, error)
+	transform    transformFunc
+}
+
+type transformFunc func(data []byte, lastModified *time.Time) ([]byte, error)
+
+func ignoreLastModified(transform func([]byte) ([]byte, error)) transformFunc {
+	return func(data []byte, _ *time.Time) ([]byte, error) { return transform(data) }
 }
 
 // DefaultMaxAge is how long clients may cache a successful feed response.
@@ -40,6 +46,12 @@ const DefaultMaxAge = 5 * time.Minute
 // the feed and encodes the corresponding response body. Clients may cache a
 // successful response for maxAge.
 func Start(allowHeaders string, maxAge time.Duration, transform func([]byte) ([]byte, error)) {
+	StartWithLastModified(allowHeaders, maxAge, ignoreLastModified(transform))
+}
+
+// StartWithLastModified is like Start, but the transform also receives the time
+// the stored object was last written, or nil if S3 does not report it.
+func StartWithLastModified(allowHeaders string, maxAge time.Duration, transform func(data []byte, lastModified *time.Time) ([]byte, error)) {
 	bucket, key := os.Getenv("BUCKET_NAME"), os.Getenv("FILE_NAME")
 	if bucket == "" || key == "" {
 		log.Fatal("BUCKET_NAME and FILE_NAME are required")
@@ -98,7 +110,7 @@ func (r reader) load(ctx context.Context) ([]byte, error) {
 	if len(body) > snapshot.MaxBytes {
 		return nil, errors.New("snapshot exceeds read limit")
 	}
-	response, err := r.transform(body)
+	response, err := r.transform(body, object.LastModified)
 	if err != nil || !json.Valid(response) {
 		// Feed errors may contain portions of the source data.
 		return nil, errors.New("invalid feed snapshot")

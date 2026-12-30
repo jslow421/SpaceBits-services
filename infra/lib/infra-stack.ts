@@ -152,6 +152,24 @@ export class SpaceRustStack extends cdk.Stack {
 			evaluationPeriods: 2,
 			treatMissingData: cdk.aws_cloudwatch.TreatMissingData.BREACHING,
 		});
+		// The launch reader publishes this when it serves an old snapshot, which
+		// covers a collector run that succeeds without updating the stored object.
+		new cdk.aws_cloudwatch.Alarm(this, "LaunchDataStale", {
+			alarmDescription:
+				"The API served launch data more than an hour old. Check when launches.json in spaceclouddatabucket " +
+				"was last updated and read the launch collector's logs.",
+			metric: new cdk.aws_cloudwatch.Metric({
+				namespace: "SpaceBits",
+				metricName: "StaleLaunchSnapshotReads",
+				period: cdk.Duration.hours(1),
+				statistic: "Sum",
+			}),
+			threshold: 1,
+			// One stale hour in six is enough, so gaps between requests do not clear the alarm.
+			evaluationPeriods: 6,
+			datapointsToAlarm: 1,
+			treatMissingData: cdk.aws_cloudwatch.TreatMissingData.NOT_BREACHING,
+		});
 
 		// Key for API usage plan
 		const apiKey = spaceBitsApi.addApiKey("SpaceBitsApiKey");

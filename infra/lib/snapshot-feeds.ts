@@ -16,6 +16,9 @@ interface SnapshotFeedProps {
 	collectorAsset: string;
 	readerAsset: string;
 	interval: Duration;
+	// For an hourly feed. Runs at this minute, retries a failed run, and alarms only
+	// when two runs in a row fail every attempt.
+	retryingRunMinute?: number;
 }
 
 export function addSnapshotFeeds(stack: Stack, bucket: s3.IBucket, api: apigateway.RestApi): void {
@@ -39,11 +42,21 @@ export function addSnapshotFeeds(stack: Stack, bucket: s3.IBucket, api: apigatew
 		collectorAsset: "collectlaunchresults",
 		readerAsset: "readlaunchresults",
 		interval: Duration.hours(1),
+		// Leaves time for the retries to finish within the same clock hour.
+		retryingRunMinute: 15,
+	});
+	addSnapshotFeed(stack, bucket, api, {
+		id: "LaunchSchedule",
+		path: "upcoming-launches",
+		collectorAsset: "collectlaunchschedule",
+		readerAsset: "readlaunchschedule",
+		interval: Duration.minutes(15),
 	});
 }
 
 function addSnapshotFeed(stack: Stack, bucket: s3.IBucket, api: apigateway.RestApi, props: SnapshotFeedProps): void {
-	const { id, path, collectorAsset, readerAsset, interval } = props;
+	const { id, path, collectorAsset, readerAsset, interval, retryingRunMinute } = props;
+	const retries = retryingRunMinute !== undefined;
 	const snapshotKey = `${path}.json`;
 	const environment = { BUCKET_NAME: bucket.bucketName, FILE_NAME: snapshotKey };
 	const snapshotArn = bucket.arnForObjects(snapshotKey);
@@ -54,8 +67,9 @@ function addSnapshotFeed(stack: Stack, bucket: s3.IBucket, api: apigateway.RestA
 		description: `Refresh the /${path} snapshot`,
 		timeout: Duration.minutes(1),
 		reservedConcurrentExecutions: 1,
-		retryAttempts: 0,
-		maxEventAge,
+		retryAttempts: retries ? 2 : 0,
+		// Lambda waits one minute before the first retry and two before the second.
+		maxEventAge: retries ? Duration.minutes(10) : maxEventAge,
 		environment,
 	});
 	collector.addToRolePolicy(
@@ -81,7 +95,9 @@ function addSnapshotFeed(stack: Stack, bucket: s3.IBucket, api: apigateway.RestA
 	});
 
 	const schedule = new events.Rule(stack, `${id}Collection`, {
-		schedule: events.Schedule.rate(interval),
+		schedule: retries
+			? events.Schedule.cron({ minute: `${retryingRunMinute}` })
+			: events.Schedule.rate(interval),
 		enabled: true,
 	});
 	schedule.addTarget(
@@ -91,11 +107,23 @@ function addSnapshotFeed(stack: Stack, bucket: s3.IBucket, api: apigateway.RestA
 		}),
 	);
 
+	const failures = retries
+		? {
+			alarmDescription: `The /${path} collector failed two runs in a row, including retries. Check its logs.`,
+			metric: collector.metric("AsyncEventsDropped", { period: interval, statistic: "Sum" }),
+			evaluationPeriods: 2,
+			// This metric only has data for dropped runs. A sliding window would skip
+			// the gaps and could pair failures that are hours apart.
+			evaluationWindow: cloudwatch.EvaluationWindow.wallClockWindow(),
+		}
+		: {
+			alarmDescription: `The /${path} collector failed. Check its logs.`,
+			metric: collector.metricErrors({ period: interval, statistic: "Sum" }),
+			evaluationPeriods: 1,
+		};
 	new cloudwatch.Alarm(stack, `${id}CollectionErrors`, {
-		alarmDescription: `The /${path} collector failed. Check its logs.`,
-		metric: collector.metricErrors({ period: interval, statistic: "Sum" }),
+		...failures,
 		threshold: 1,
-		evaluationPeriods: 1,
 		treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING,
 	});
 	new cloudwatch.Alarm(stack, `${id}MissedCollections`, {

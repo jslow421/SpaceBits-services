@@ -4,13 +4,13 @@
 
 ## Source and collection
 
-An hourly Go collector makes one request to [Launch Library 2 by The Space Devs](https://thespacedevs.com/llapi) and publishes `launch-results.json` in S3:
+An hourly Go collector makes one request per attempt to [Launch Library 2 by The Space Devs](https://thespacedevs.com/llapi) and publishes `launch-results.json` in S3:
 
 ```
 https://ll.thespacedevs.com/2.3.0/launches/previous/?format=json&limit=20&mode=normal
 ```
 
-Keyless access is limited to 15 requests per hour per IP address. The people collector draws on the same allowance.
+Keyless access is limited to 15 requests per hour per IP address. The people and [upcoming launches](upcoming-launches.md) collectors draw on the same allowance.
 
 ## API contract
 
@@ -66,7 +66,7 @@ A missing, unreadable or invalid snapshot returns `503` with `Retry-After: 60`, 
 
 An HTTP error, redirect, timeout, oversized or malformed response, or a response with no usable launch fails the run and leaves the previous snapshot in place. A record without an `id`, `name` or valid `net` is logged and skipped. Missing or unexpectedly typed optional values become null, and an unrecognized status becomes `unconfirmed`.
 
-The stack alarms on a collector error and on missed hourly invocations. Configure notifications in the operating environment. After an authorized release, check a collector invocation, its `launch-results.json` output and `GET /launch-results`.
+The collector runs at 15 minutes past each hour. Lambda retries a failed run after one minute and again after two more. The stack alarms when two hourly runs in a row fail all three attempts, and on missed hourly invocations. A run that succeeds on retry does not count. The failure alarm evaluates whole clock hours, so it fires after the hour of the second failed run ends. Configure notifications in the operating environment. After an authorized release, check a collector invocation, its `launch-results.json` output and `GET /launch-results`.
 
 ## Verification
 
