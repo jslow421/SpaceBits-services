@@ -21,7 +21,7 @@ The active [Space Cloud sources](https://github.com/jslow421/spacecloud/tree/867
 
 ## API limits, caching and monitoring
 
-Each method allows 50 requests per second with a burst of 100, except `GET /iss`, which allows 5 with a burst of 20. `GET /neo` is also limited by its API key usage plan. Successful reader responses allow clients to cache them for five minutes (`/space-weather` for one). Error responses are not cached.
+Each method allows 50 requests per second with a burst of 100, except `GET /iss`, which allows 5 with a burst of 20. `GET /neo` is also limited by its API key usage plan. Responses of 1 KiB or more are compressed for clients that accept it. Successful reader responses allow clients to cache them for five minutes (`/space-weather` for one). Error responses are not cached.
 
 `/upcomingLaunches` includes `collected_at` (RFC 3339, UTC) when known. It is when the data was last fetched, not when the provider last changed it. Serving data more than an hour old raises the `LaunchDataStale` alarm, which can only fire while the API is being read.
 

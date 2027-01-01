@@ -1,6 +1,7 @@
 import { readFileSync } from "fs";
 import { join } from "path";
 import { App } from "aws-cdk-lib";
+import { Deployment } from "aws-cdk-lib/aws-apigateway";
 import { Match, Template } from "aws-cdk-lib/assertions";
 import { SpaceRustStack } from "../lib/infra-stack";
 
@@ -129,6 +130,18 @@ test("preserves the existing custom domain, stage, routes and authentication", (
 	}
 });
 
+test("compresses responses of at least 1 KiB and redeploys the API to apply it", () => {
+	template.hasResourceProperties("AWS::ApiGateway::RestApi", { MinimumCompressionSize: 1024 });
+	// Routes change the deployment ID too, so check that compression itself is part of it.
+	const addToLogicalId = jest.spyOn(Deployment.prototype, "addToLogicalId");
+	try {
+		new SpaceRustStack(new App(), "SpaceRustStack");
+		expect(addToLogicalId).toHaveBeenCalledWith({ minCompressionSize: 1024 });
+	} finally {
+		addToLogicalId.mockRestore();
+	}
+});
+
 test("throttles /iss more tightly and keeps its execution logging", () => {
 	const [stage] = Object.values(template.findResources("AWS::ApiGateway::Stage"));
 	expect(stage.Properties.MethodSettings).toHaveLength(2);
@@ -180,6 +193,14 @@ test("budgets USD 20 a month and emails only when an address is supplied", () =>
 			NotificationsWithSubscribers: [notification("ACTUAL", 80), notification("FORECASTED", 100)],
 		},
 	});
+});
+
+test("keeps the older functions' logs for a week", () => {
+	const retention = Object.values(template.findResources("Custom::LogRetention"));
+	expect(retention).toHaveLength(migratedFunctions.length);
+	for (const { Properties } of retention) {
+		expect(Properties.RetentionInDays).toBe(7);
+	}
 });
 
 test("monitors errors and missed invocations of the people collector", () => {
